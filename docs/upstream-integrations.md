@@ -62,3 +62,16 @@ References:
 - PRoot-Distro: https://github.com/termux/proot-distro
 - Termux:X11: https://github.com/termux/termux-x11
 - Termux:API: https://github.com/termux/termux-api
+
+
+## Project Vault: Restic
+
+Project Vault installs the official Restic Linux ARM64 release binary instead of compiling or vendoring Restic source. The installer downloads the pinned `v0.20.0` asset from the upstream Restic GitHub Releases page and checks the release asset's published SHA-256 digest before installing it.
+
+The guest invokes Restic through its documented `RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE` environment variables. It uses `backup --files-from-verbatim` for a newline-delimited list of selected project paths and `restore --include` with a separate target directory to avoid overwriting the user's working files. A dedicated tmux server hosts the optional periodic scheduler; ArchMobile starts it again on runtime launch when automatic snapshots are enabled.
+
+References:
+- Restic: https://github.com/restic/restic
+- Restic 0.20.0 release: https://github.com/restic/restic/releases/tag/v0.20.0
+- Restic backup documentation: https://github.com/restic/restic/blob/master/doc/040_backup.rst
+- Restic restore documentation: https://github.com/restic/restic/blob/master/doc/050_restore.rst

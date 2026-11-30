@@ -34,6 +34,9 @@ jobs:
       - name: Test Workspace Checkpoint integration
         run: bash tests/test-workspace-checkpoints.sh
 
+      - name: Test Project Vault encrypted snapshot and restore safety
+        run: bash tests/test-project-vault.sh
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:

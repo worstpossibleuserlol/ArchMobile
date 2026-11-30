@@ -37,3 +37,8 @@ Workspace checkpoint integrations (external source fetched at pinned commits dur
 - [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) — MIT — installed from upstream commit `0698e8f4b17d6454c71bf5212895ec055c578da0`.
 
 ArchMobile does not copy these plugin repositories into its own source tree. The installer verifies both remote URLs and exact commit IDs before activation.
+
+
+Project Vault integration (official upstream binary, downloaded at install time and not copied into the repository):
+
+- [Restic](https://github.com/restic/restic) — BSD-2-Clause — official `restic_0.20.0_linux_arm64.bz2` release asset. The Project Vault installer verifies SHA-256 `1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef` before decompression and installation.

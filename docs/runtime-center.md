@@ -68,3 +68,23 @@ After installation, close the existing plain terminal and relaunch ArchMobile. T
 Pane scrollback capture is off by default because terminal output may include private text, passwords, or tokens. The Runtime Center can enable it after a warning. Checkpoint files are created with restrictive permissions. Avoid displaying secrets in terminal panes, especially when scrollback capture is enabled.
 
 This is a **workspace checkpoint**, not a VM snapshot: it does not freeze RAM, pause arbitrary processes, or preserve GPU/application memory. Only supported programs/strategies can be relaunched; other work must be saved by the application itself. Files currently being edited are not rolled back to a historical copy by these plugins. The optional XFCE desktop and its GUI application state are not checkpointed. Android can still stop Termux; the most recent automatic save may be up to 15 minutes old, so use the manual save shortcut before important work or closing the app.
+
+
+## Project Vault (encrypted project snapshots)
+
+Project Vault uses the official Restic Linux ARM64 release binary, pinned to **0.20.0** and SHA-256 verified before installation. It stores an encrypted, deduplicated local repository at `~/ArchMobileProjectVault/repository`.
+
+1. Install / update Restic from Runtime Center.
+2. Initialize the encrypted repository and enter a password in the Termux terminal. Save that password somewhere safe outside this device; the local password file is mode 0600, but a copy of the repository alone is not enough to recover it.
+3. Add the project folders to protect. Only existing directories inside the Arch Linux home are accepted. The home directory itself, the vault repository and the password/config folder cannot be selected.
+4. Create a snapshot manually, or enable automatic snapshots. Enabling automation creates an initial snapshot, then schedules another every 30 minutes while ArchMobile is running.
+
+The automatic scheduler runs in a separate tmux server and is restarted by the ArchMobile launch flow after Android stops Termux. It cannot run while Android has stopped the entire Termux/PRoot runtime. The most recent snapshot can therefore be older than 30 minutes after a long shutdown.
+
+The default exclude file omits common caches and generated directories such as `.cache`, `node_modules`, Gradle caches, Cargo registries, `target`, and `build`. Review `~/.config/archmobile/project-vault/excludes.txt` before relying on the first backup; edit it to match your projects. Configured source folders are recorded in `sources.list`.
+
+Restoring a file or folder always writes into `~/ArchMobileProjectVault/Restores/<timestamp>` while leaving the current project untouched. Review the restored files before copying them back. The restore flow does not automatically overwrite or merge into your working project.
+
+The repository is local to this device by default. It is useful for accidental edits/deletions, but it is not protection against losing the phone or its storage. Restic's repository is encrypted; the password file is local for unattended snapshots. Keep a separate copy of the password and copy/export the repository to separate storage for off-device protection. Cloud and remote backends are not configured by this feature. Snapshot retention is manual; ArchMobile does not automatically forget or prune old snapshots.
+
+Automatic backups use the same backup lock as manual snapshots to prevent overlapping Restic writes. Repository verification is available as a manual Runtime Center action. Snapshot and restore behavior should still be tested on a physical Android device before relying on it for important data.

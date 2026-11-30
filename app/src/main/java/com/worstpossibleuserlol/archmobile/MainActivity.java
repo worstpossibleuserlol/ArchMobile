@@ -287,7 +287,7 @@ public final class MainActivity extends Activity {
 
     private void showRuntimeCenter() {
         String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
-                "Compatibility", "Performance", "Install terminal tools", "Recovery & repair", "Workspace checkpoints"};
+                "Compatibility", "Performance", "Install terminal tools", "Recovery & repair", "Workspace checkpoints", "Project Vault"};
         new AlertDialog.Builder(this).setTitle("ArchMobile Runtime Center")
                 .setItems(sections, (dialog, which) -> {
                     switch (which) {
@@ -299,11 +299,78 @@ public final class MainActivity extends Activity {
                         case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
                         case 6: showRecoveryMenu(); break;
                         case 7: showWorkspaceMenu(); break;
+                        case 8: showProjectVaultMenu(); break;
                     }
                 }).setNegativeButton("Close", null).show();
     }
 
 
+
+
+    private void runProjectVaultAction(String action, String task, boolean interactive) {
+        runMaintenance("98-project-vault.sh", action, !interactive, "project-vault-" + task, true);
+    }
+
+    private void showProjectVaultMenu() {
+        String[] items = {"Install / update Restic", "Initialize encrypted repository",
+                "Add project folder", "Remove project folder", "Create snapshot now",
+                "List snapshots", "Restore file / folder to staging", "Verify repository",
+                "Enable automatic snapshots every 30 minutes", "Disable automatic snapshots",
+                "Project Vault status"};
+        new AlertDialog.Builder(this).setTitle("Project Vault")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            runProjectVaultAction("install", "install", false);
+                            break;
+                        case 1:
+                            new AlertDialog.Builder(this).setTitle("Create encrypted Project Vault?")
+                                    .setMessage("Termux will ask you to enter a password twice. Use at least 12 characters and keep a separate copy somewhere safe. The password file is stored locally with restricted permissions; losing the password makes the encrypted repository unreadable.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Initialize", (d, w) ->
+                                            runProjectVaultAction("init", "initialize", true))
+                                    .show();
+                            break;
+                        case 2:
+                            runProjectVaultAction("add-source", "add-folder", true);
+                            break;
+                        case 3:
+                            runProjectVaultAction("remove-source", "remove-folder", true);
+                            break;
+                        case 4:
+                            runProjectVaultAction("backup", "snapshot", false);
+                            break;
+                        case 5:
+                            runProjectVaultAction("snapshots", "list-snapshots", false);
+                            break;
+                        case 6:
+                            new AlertDialog.Builder(this).setTitle("Restore into a safe staging folder?")
+                                    .setMessage("You will choose a snapshot and a file/folder path. Project Vault restores into a separate review folder and will not overwrite the current project.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Continue", (d, w) ->
+                                            runProjectVaultAction("restore", "restore", true))
+                                    .show();
+                            break;
+                        case 7:
+                            runProjectVaultAction("check", "verify", false);
+                            break;
+                        case 8:
+                            new AlertDialog.Builder(this).setTitle("Enable automatic snapshots?")
+                                    .setMessage("Project Vault first creates a snapshot, then saves every 30 minutes while ArchMobile is running. If Android stops Termux, automatic snapshots resume the next time ArchMobile launches. This is a local backup on the same device, not protection against device loss.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Enable", (d, w) ->
+                                            runProjectVaultAction("auto-on", "auto-enable", false))
+                                    .show();
+                            break;
+                        case 9:
+                            runProjectVaultAction("auto-off", "auto-disable", false);
+                            break;
+                        case 10:
+                            runProjectVaultAction("status", "status", false);
+                            break;
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
 
     private void showWorkspaceMenu() {
         String[] items = {"Install / enable workspace checkpoints", "Save workspace now",

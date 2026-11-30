@@ -146,6 +146,32 @@ if [[ -d "$shared_dir" && -r "$shared_dir" && -w "$shared_dir" ]]; then
   shared_args+=(--bind "$shared_dir:/mnt/shared")
 fi
 
+
+start_project_vault_scheduler() {
+  if proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc \
+       'test -f "$HOME/.config/archmobile/project-vault/auto-enabled"'; then
+    if proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
+set -Eeuo pipefail
+export TMUX_TMPDIR="$HOME/.cache/archmobile/tmux-sockets"
+mkdir -p "$TMUX_TMPDIR"
+chmod 700 "$TMUX_TMPDIR"
+command -v tmux >/dev/null 2>&1
+test -x "$HOME/.local/bin/archmobile-project-vault-scheduler"
+if ! tmux -L archmobile-vault has-session -t archmobile-project-vault-scheduler 2>/dev/null; then
+  tmux -L archmobile-vault new-session -d -s archmobile-project-vault-scheduler \
+    "$HOME/.local/bin/archmobile-project-vault-scheduler"
+fi
+'; then
+      log_event "Project Vault automatic snapshot scheduler is active."
+    else
+      log_event "Project Vault is enabled, but its scheduler could not be started. Check Runtime Center status."
+    fi
+  fi
+}
+
+start_project_vault_scheduler
+
+
 desktop_ready=0
 if command -v termux-x11 >/dev/null 2>&1 \
   && /system/bin/pm path com.termux.x11 >/dev/null 2>&1 \
