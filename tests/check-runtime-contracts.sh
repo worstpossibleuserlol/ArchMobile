@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh)
 for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done
@@ -75,5 +75,16 @@ grep -Fq 'showRuntimeCenter' "$activity"
 grep -Fq 'maintenance-' "$activity"
 grep -Fq '95-install-app-profiles.sh' "$activity"
 [[ -s "$root/tests/test-runtime-center.sh" ]]
+
+
+recovery="$scripts/96-runtime-recovery.sh"
+grep -Fq 'repair-first-boot' "$recovery"
+grep -Fq 'clean-stale-downloads' "$recovery"
+grep -Fq 'flock -n 8' "$recovery"
+grep -Fq 'flock -n 9' "$recovery"
+grep -Fq 'age >= 86400' "$recovery"
+grep -Fq 'showRecoveryMenu' "$activity"
+grep -Fq '96-runtime-recovery.sh' "$activity"
+[[ -s "$root/tests/test-runtime-recovery.sh" ]]
 
 echo "ArchMobile runtime integration contracts passed."

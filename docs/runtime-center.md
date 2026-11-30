@@ -43,3 +43,14 @@ The performance report displays current resource information and a conservative 
 - Termux:API: https://github.com/termux/termux-api
 - Box64: https://github.com/ptitSeb/box64
 - QEMU: https://github.com/qemu/qemu
+
+
+## Runtime Recovery & Repair
+
+The Recovery & Repair menu can inspect PRoot-Distro registration, essential guest executables, the ArchMobile first-boot marker, rootfs presence, and leftover download staging directories.
+
+- **Inspect** is read-only and reports whether the container is registered, whether the guest core responds, and whether first-boot initialization completed.
+- **Repair first boot** retries keyring initialization, Arch Linux ARM key population, and package synchronization only when the container is registered, essential guest tools work, and the first-boot marker is absent. It writes the marker atomically only after the commands succeed. Existing rootfs files are not deleted or replaced.
+- **Clean abandoned downloads** removes only ArchMobile's matching temporary rootfs staging directories older than 24 hours. Recent staging directories and the installed rootfs are preserved.
+
+All recovery actions acquire the same preparation and session locks and check PRoot-Distro's active-session registry. If essential guest files are missing, the tool stops and preserves the rootfs for manual diagnostics rather than automatically uninstalling or replacing it. A missing container is handled by the normal Retry launch flow. This feature does not promise automatic repair of arbitrary filesystem corruption or a failed PRoot-Distro import.
