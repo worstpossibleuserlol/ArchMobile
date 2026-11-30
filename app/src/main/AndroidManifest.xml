@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Termux owns the Linux runtime. This permission is deliberately explicit. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
+    <queries>
+        <package android:name="com.termux" />
+        <package android:name="com.termux.x11" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Explicit broadcasts from Termux are accepted only with the per-launch token. -->
+        <receiver
+            android:name=".RuntimeStatusReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.worstpossibleuserlol.archmobile.RUNTIME_STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <!-- This receiver is reached by an app-created mutable one-shot PendingIntent. -->
+        <receiver
+            android:name=".RuntimeResultReceiver"
+            android:exported="false" />
+    </application>
+</manifest>
