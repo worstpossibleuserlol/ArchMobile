@@ -75,19 +75,76 @@ jobs:
             echo "The official rootfs archive is empty or exceeds the 1.5 GB APK payload safety limit." >&2
             exit 1
           }
-          cp "$archive" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
-          cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.tar.gz.sig
+          rootfs="$work/rootfs"
+          mkdir -p "$rootfs"
+          tar -xzf "$archive" -C "$rootfs"
+          cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
+
+          # Provision a useful ARM64 workstation image using QEMU user-mode chroot.
+          sudo apt-get install -y qemu-user-static binfmt-support
+          sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
+          sudo update-binfmts --enable qemu-aarch64
+          sudo cp /usr/bin/qemu-aarch64-static "$rootfs/usr/bin/qemu-aarch64-static"
+          sudo mount --bind /dev "$rootfs/dev"
+          sudo mount -t proc proc "$rootfs/proc"
+          sudo mount --bind /sys "$rootfs/sys"
+          cleanup_mounts() {
+            sudo umount "$rootfs/sys" 2>/dev/null || true
+            sudo umount "$rootfs/proc" 2>/dev/null || true
+            sudo umount "$rootfs/dev" 2>/dev/null || true
+          }
+          trap cleanup_mounts EXIT
+
+          sudo chroot "$rootfs" /usr/bin/pacman-key --init
+          sudo chroot "$rootfs" /usr/bin/pacman-key --populate archlinuxarm
+          sudo chroot "$rootfs" /usr/bin/pacman -Syu --noconfirm
+
+          required_packages=(
+            xfce4 thunar git python base-devel cmake ninja curl wget rsync
+            unzip tmux btop fastfetch fzf bat nnn
+          )
+          optional_packages=(
+            xfce4-goodies mousepad ristretto parole file-roller
+            python-pip rust go nodejs npm firefox libreoffice-fresh
+            gimp inkscape vlc mpv ffmpeg audacity
+          )
+          install_packages=("${required_packages[@]}")
+          for package in "${optional_packages[@]}"; do
+            if sudo chroot "$rootfs" /usr/bin/pacman -Si "$package" >/dev/null 2>&1; then
+              install_packages+=("$package")
+            else
+              echo "Optional ARM64 package not present in configured repositories: $package"
+            fi
+          done
+          sudo chroot "$rootfs" /usr/bin/pacman -S --needed --noconfirm "${install_packages[@]}"
+          sudo chroot "$rootfs" /bin/bash -lc '
+            set -Eeuo pipefail
+            install -d -m 0755 /var/lib/archmobile
+            printf "%s\\n" initialized > /var/lib/archmobile/.initialized
+            pacman -Q > /var/lib/archmobile/bundled-packages.txt
+            pacman -Q | wc -l > /var/lib/archmobile/bundled-package-count
+            rm -f /usr/bin/qemu-aarch64-static
+          '
+          cleanup_mounts
+          trap - EXIT
+
+          final_archive="app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs"
+          sudo tar --numeric-owner -czf "$final_archive" -C "$rootfs" .
+          archive_bytes="$(stat -c '%s' "$final_archive")"
           (
             cd app/src/main/assets/rootfs
             sha256sum ArchLinuxARM-aarch64-latest.rootfs > manifest.sha256
           )
           {
             echo "source=$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
-            echo "signature_fingerprint=$actual_fingerprint"
-            echo "archive_bytes=$archive_bytes"
-            echo "sha256=$(cut -d ' ' -f 1 app/src/main/assets/rootfs/manifest.sha256)"
+            echo "source_signature_fingerprint=$actual_fingerprint"
+            echo "source_archive_bytes=$(stat -c '%s' "$archive")"
+            echo "bundled_archive_bytes=$archive_bytes"
+            echo "bundled_sha256=$(cut -d ' ' -f 1 app/src/main/assets/rootfs/manifest.sha256)"
+            echo "profile=xfce4-desktop;development-toolchain;networking;terminal-tools;media;office-and-graphics-when-available"
+            echo "packages=$(sudo chroot "$rootfs" /usr/bin/pacman -Qq | paste -sd, -)"
           } > app/src/main/assets/rootfs/provenance.txt
-          echo "Bundled official Arch Linux ARM64 base rootfs: $archive_bytes bytes"
+          echo "Provisioned Arch Linux ARM64 workstation rootfs: $archive_bytes bytes"
           cat app/src/main/assets/rootfs/manifest.sha256
 
       - name: Verify bundled rootfs build inputs
@@ -127,8 +184,14 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_Linux.apk
           sha256sum ArchMobile_Linux.apk | tee ArchMobile_Linux.apk.sha256
           cp app/src/main/assets/rootfs/provenance.txt ArchMobile_Linux.rootfs.txt
-          stat -c 'Final APK size: %s bytes' ArchMobile_Linux.apk
+          apk_bytes="$(stat -c '%s' ArchMobile_Linux.apk)"
+          echo "Final APK size: $apk_bytes bytes"
+          if (( apk_bytes < 1000000000 )); then
+            echo "The bundled workstation APK is below the required 1 GB target ($apk_bytes bytes)." >&2
+            exit 1
+          fi
           unzip -l ArchMobile_Linux.apk | grep 'assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs'
+          unzip -l ArchMobile_Linux.apk | grep 'assets/rootfs/provenance.txt'
           split -b 75M --numeric-suffixes=0 --suffix-length=2 \
             ArchMobile_Linux.apk ArchMobile_Linux.apk.part-
           ls -lh ArchMobile_Linux.apk.part-*
