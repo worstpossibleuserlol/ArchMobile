@@ -77,5 +77,6 @@ jobs:
           path: |
             ArchMobile_Linux.apk
             ArchMobile_Linux.apk.sha256
+            ArchMobile_Linux.rootfs.txt
           if-no-files-found: error
           retention-days: 14

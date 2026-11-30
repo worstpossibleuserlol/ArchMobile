@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/79-prepare-archmobile.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -10,7 +10,7 @@ export ARCHMOBILE_STATUS_TOKEN=mock-token
 export PATH="$tmp/bin:$PATH"
 cat > "$tmp/bin/uname" <<'MOCK'
 #!/usr/bin/env bash
-[[ "\${1:-}" == "-m" ]] && { echo aarch64; exit 0; }
+[[ "${1:-}" == "-m" ]] && { echo aarch64; exit 0; }
 exec /usr/bin/uname "$@"
 MOCK
 cat > "$tmp/bin/pkg" <<'MOCK'
