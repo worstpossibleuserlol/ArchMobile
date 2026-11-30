@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stop_script="$root/app/src/main/assets/scripts/89-stop-archmobile.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -16,7 +16,7 @@ real_path="$PATH"
 cat > "$tmp/mock-bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-case "\${1:-}" in
+case "${1:-}" in
   ps)
     printf 'PID CONTAINER TYPE USER UPTIME COMMAND\n'
     if [[ ! -e "$MOCK_KILLED_FILE" ]]; then
@@ -24,7 +24,7 @@ case "\${1:-}" in
     fi
     ;;
   kill)
-    [[ "\${2:-}" == "$MOCK_PID" ]] || exit 9
+    [[ "${2:-}" == "$MOCK_PID" ]] || exit 9
     touch "$MOCK_KILLED_FILE"
     ;;
   *)
