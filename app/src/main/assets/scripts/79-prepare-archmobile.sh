@@ -40,11 +40,6 @@ if [[ -z "$PREFIX" ]] || ! command -v pkg >/dev/null 2>&1; then
   log_event "This script must run from the Termux environment."
   exit 1
 fi
-exec 8>"$STATE_DIR/prepare.lock"
-if ! flock -n 8; then
-  notify busy "Another ArchMobile preparation is already running."
-  exit 23
-fi
 
 missing_packages=""
 missing_count=0
@@ -60,6 +55,12 @@ if (( missing_count > 0 )); then
   pkg update -y 2>&1 | tee -a "$LOG_FILE"
   # Intentional word splitting: this variable contains only package names.
   pkg install -y $missing_packages 2>&1 | tee -a "$LOG_FILE"
+fi
+
+exec 8>"$STATE_DIR/prepare.lock"
+if ! flock -n 8; then
+  notify busy "Another ArchMobile preparation is already running."
+  exit 23
 fi
 for command_name in proot-distro curl gzip grep flock awk df mktemp; do
   command -v "$command_name" >/dev/null 2>&1 || {
