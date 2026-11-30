@@ -83,7 +83,7 @@ jobs:
           # Provision a useful ARM64 workstation image using QEMU user-mode chroot.
           # Ubuntu 26.04 replaced the old qemu-user-static package with
           # qemu-user-hwe static binaries and a separate binfmt registration package.
-          sudo apt-get install -y qemu-user-hwe qemu-user-binfmt-hwe binfmt-support
+          sudo apt-get install -y qemu-user-hwe qemu-user-binfmt-hwe binfmt-support file
           sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
           sudo update-binfmts --enable qemu-aarch64
           qemu_aarch64="$(find /usr/bin /usr/libexec -type f -name qemu-aarch64-static -perm /111 -print -quit)"
@@ -91,11 +91,11 @@ jobs:
             qemu_aarch64="$(find /usr/bin /usr/libexec -type f -name qemu-aarch64 -perm /111 -print -quit)"
           fi
           [[ -n "$qemu_aarch64" ]] || { echo "QEMU AArch64 static binary was not installed." >&2; exit 1; }
-          qemu_ldd="$(ldd "$qemu_aarch64" 2>&1 || true)"
-          if [[ "$qemu_ldd" == *"not a dynamic executable"* ]]; then
-            echo "QEMU AArch64 static binary verified: $qemu_aarch64"
+          qemu_file_info="$(file -L "$qemu_aarch64")"
+          if grep -Eq 'statically linked|static-pie linked' <<< "$qemu_file_info"; then
+            echo "QEMU AArch64 static binary verified: $qemu_file_info"
           else
-            echo "Expected a static QEMU AArch64 binary, got: $qemu_aarch64 ($qemu_ldd)" >&2
+            echo "Expected a static QEMU AArch64 binary, got: $qemu_file_info" >&2
             exit 1
           fi
           sudo install -D -m 0755 "$qemu_aarch64" "$rootfs/usr/bin/qemu-aarch64-static"
@@ -108,6 +108,12 @@ jobs:
             sudo umount "$rootfs/dev" 2>/dev/null || true
           }
           trap cleanup_mounts EXIT
+
+          guest_arch="$(sudo chroot "$rootfs" /usr/bin/uname -m)"
+          [[ "$guest_arch" == "aarch64" ]] || {
+            echo "QEMU chroot reported '$guest_arch' instead of aarch64." >&2
+            exit 1
+          }
 
           sudo chroot "$rootfs" /usr/bin/pacman-key --init
           sudo chroot "$rootfs" /usr/bin/pacman-key --populate archlinuxarm
