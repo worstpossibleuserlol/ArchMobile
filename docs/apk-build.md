@@ -16,7 +16,7 @@ The build outputs **`ArchMobile_Linux.apk`**, a SHA-256 sidecar, and rootfs prov
 
 The Android app streams the bundled rootfs to `Downloads/ArchMobile` through MediaStore. The user must run `termux-setup-storage` in Termux and grant shared-storage access so Termux can read the staged archive. The runtime script checks the staged archive against its SHA-256 sidecar and checks gzip integrity before passing it to PRoot-Distro for local import. After the guest passes validation, the staged Downloads copy is removed. The original compressed rootfs remains embedded in the installed APK.
 
-At least 3 GB of free internal storage is required for the initial import and keyring setup. The base OS import and initial keyring setup do not require a network rootfs download. Full package upgrades, XFCE, and optional applications still require internet access.
+At least 6 GB of free internal storage is required for the initial import and keyring setup. The base OS import and initial keyring setup do not require a network rootfs download. Full package upgrades, XFCE, and optional applications still require internet access.
 
 ## Build locally
 

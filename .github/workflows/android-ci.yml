@@ -56,7 +56,7 @@ jobs:
           base_url="https://os.archlinuxarm.org/os"
           curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
             --output "$archive" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
-          curl --proto '=http' --proto-redir '=http' --fail --location --retry 4 --connect-timeout 20 \
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
             --output "$signature" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz.sig"
 
           signing_key="68B3537F39A313B3E574D06777193F152BDBE6A6"
