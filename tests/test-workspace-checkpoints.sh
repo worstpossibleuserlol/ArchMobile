@@ -40,8 +40,8 @@ if [[ "$1" == "clone" ]]; then
   printf '%s\n' "$url" > "$destination/.mock-origin"
   if [[ "$url" == *"tmux-resurrect.git" ]]; then
     printf '%s\n' "cff343cf9e81983d3da0c8562b01616f12e8d548" > "$destination/.mock-head"
-    printf '#!/usr/bin/env bash\nmkdir -p "$HOME/.tmux/resurrect"\nprintf saved > "$HOME/.tmux/resurrect/last"\nprintf save >> "$MOCK_PLUGIN_LOG"\n' > "$destination/scripts/save.sh"
-    printf '#!/usr/bin/env bash\nprintf restored > "$MOCK_RESTORE_MARKER"\nprintf restore >> "$MOCK_PLUGIN_LOG"\n' > "$destination/scripts/restore.sh"
+    printf '#!/usr/bin/env bash\nmkdir -p "$HOME/.tmux/resurrect"\nprintf saved > "$HOME/.tmux/resurrect/last"\necho save >> "$MOCK_PLUGIN_LOG"\n' > "$destination/scripts/save.sh"
+    printf '#!/usr/bin/env bash\nprintf restored > "$MOCK_RESTORE_MARKER"\necho restore >> "$MOCK_PLUGIN_LOG"\n' > "$destination/scripts/restore.sh"
     printf '#!/usr/bin/env bash\n' > "$destination/resurrect.tmux"
     chmod +x "$destination/scripts/save.sh" "$destination/scripts/restore.sh"
   else
