@@ -9,6 +9,11 @@ export MOCK_RESTORE_MARKER="$tmp/restored"
 mkdir -p "$HOME" "$tmp/bin"
 printf 'user-option on\n' > "$HOME/.tmux.conf"
 
+cat > "$tmp/bin/uname" <<'MOCK'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-m" ]]; then echo aarch64; else /usr/bin/uname "$@"; fi
+MOCK
+
 cat > "$tmp/bin/pacman" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -81,7 +86,7 @@ case "$1" in
 esac
 MOCK
 
-chmod +x "$tmp/bin/pacman" "$tmp/bin/git" "$tmp/bin/tmux"
+chmod +x "$tmp/bin/uname" "$tmp/bin/pacman" "$tmp/bin/git" "$tmp/bin/tmux"
 export PATH="$tmp/bin:$PATH"
 
 ARCHMOBILE_ACTION=install bash "$script" > "$tmp/install.log"
