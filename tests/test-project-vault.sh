@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
+set -Eeuxo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/98-project-vault.sh"
 tmp="$(mktemp -d)"
-trap 'status=$?; if (( status != 0 )); then echo "Project Vault test failed; captured logs:" >&2; while IFS= read -r file; do echo "--- $file" >&2; cat "$file" >&2; done < <(find "$tmp" -type f -name "*.log" -print 2>/dev/null); echo "restic log:" >&2; cat "$MOCK_RESTIC_LOG" 2>/dev/null || true; fi; rm -rf "$tmp"' EXIT
+trap 'status=$?; if (( status != 0 )); then echo "Project Vault test failed; captured logs:" >&2; while IFS= read -r file; do echo "--- $file" >&2; cat "$file" >&2; done < <(find "$tmp" -type f -name "*.log" -print 2>/dev/null); echo "files:" >&2; find "$tmp" -maxdepth 6 -type f -print >&2; echo "restic log:" >&2; cat "$MOCK_RESTIC_LOG" 2>/dev/null || true; fi; rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" TMPDIR="$tmp/tmp"
 export ARCHMOBILE_PROJECT_VAULT_RESTIC_BIN="$tmp/bin/restic-installed"
 export MOCK_RESTIC_LOG="$tmp/restic.log"
