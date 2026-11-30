@@ -21,7 +21,7 @@ android {
 
     // The bundled root filesystem is already gzip-compressed; do not recompress it in the APK.
     androidResources {
-        noCompress += ["gz"]
+        noCompress += ["rootfs"]
     }
 
 }
