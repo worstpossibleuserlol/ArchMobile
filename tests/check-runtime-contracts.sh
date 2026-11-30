@@ -109,7 +109,7 @@ grep -Fq '1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef' "$va
 grep -Fq 'RESTIC_PASSWORD_FILE' "$vault"
 grep -Fq 'flock -n 9' "$vault"
 grep -Fq 'restic_cmd restore "$snapshot" --target "$target" --include "$normalized"' "$vault"
-grep -Fq 'automatic snapshots enabled every 30 minutes' "$vault"
+grep -Fq 'Automatic snapshots enabled every 30 minutes' "$vault"
 grep -Fq 'archmobile-vault' "$vault"
 grep -Fq 'start_project_vault_scheduler' "$start"
 grep -Fq 'project-vault-scheduler' "$start"
