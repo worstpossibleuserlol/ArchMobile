@@ -287,7 +287,7 @@ public final class MainActivity extends Activity {
 
     private void showRuntimeCenter() {
         String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
-                "Compatibility", "Performance", "Install terminal tools"};
+                "Compatibility", "Performance", "Install terminal tools", "Recovery & repair"};
         new AlertDialog.Builder(this).setTitle("ArchMobile Runtime Center")
                 .setItems(sections, (dialog, which) -> {
                     switch (which) {
@@ -297,8 +297,35 @@ public final class MainActivity extends Activity {
                         case 3: showCompatibilityMenu(); break;
                         case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
                         case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
+                        case 6: showRecoveryMenu(); break;
                     }
                 }).setNegativeButton("Close", null).show();
+    }
+
+
+    private void showRecoveryMenu() {
+        String[] items = {"Inspect runtime and interrupted setup", "Repair interrupted first boot",
+                "Clean abandoned downloads older than 24 hours"};
+        new AlertDialog.Builder(this).setTitle("Runtime Recovery & Repair")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        runMaintenance("96-runtime-recovery.sh", "inspect", false, "recovery-inspect");
+                    } else if (which == 1) {
+                        new AlertDialog.Builder(this).setTitle("Repair first boot?")
+                                .setMessage("This retries Arch Linux keyring setup and package initialization without replacing the installed rootfs. It requires internet access and will not run while Linux is active.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Repair", (d, w) ->
+                                        runMaintenance("96-runtime-recovery.sh", "repair-first-boot", false, "recovery-first-boot"))
+                                .show();
+                    } else {
+                        new AlertDialog.Builder(this).setTitle("Clean abandoned downloads?")
+                                .setMessage("Only ArchMobile temporary download folders older than 24 hours will be removed. Installed Linux files and recent downloads are kept.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Clean", (d, w) ->
+                                        runMaintenance("96-runtime-recovery.sh", "clean-stale-downloads", false, "recovery-clean-downloads"))
+                                .show();
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
 
     private void showHealthMenu() {

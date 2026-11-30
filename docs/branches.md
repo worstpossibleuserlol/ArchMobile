@@ -14,3 +14,6 @@ The integration work is staged so each subsystem can be reviewed independently. 
 | integration/session-manager | Android loading screen and launch hand-off; session recovery, verified shutdown, and diagnostics; Runtime Center with rootfs integrity/update checks, safe cache cleanup, full backup/restore/export; XFCE/Thunar controls, DPI and shared-folder integration, explicit Termux:API clipboard helpers; QEMU/Box64 compatibility reporting, per-app launch profiles, memory-aware build tuning, expanded safety tests, and Android debug-build CI. |
 
 The cumulative proposal remains reviewable as draft PR #2. The session-manager branch now carries the cumulative runtime, desktop, filesystem-management, and compatibility integration proposal as a stacked draft PR against integration/linux-tools. The repository's main branch is unchanged.
+
+
+- `integration/runtime-recovery` — adds an optional Runtime Recovery & Repair menu: read-only runtime inspection, safe retry of interrupted first-boot initialization, stale download staging cleanup, and mocked safety tests. It is stacked on `integration/session-manager` and does not replace the automatic loading-screen launch flow.

@@ -28,6 +28,9 @@ jobs:
       - name: Test Runtime Center backup and cleanup safety
         run: bash tests/test-runtime-center.sh
 
+      - name: Test Runtime Recovery and Repair safety
+        run: bash tests/test-runtime-recovery.sh
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
