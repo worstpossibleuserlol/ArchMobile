@@ -12,8 +12,24 @@ fi
 
 command -v pacman >/dev/null 2>&1 || { echo "Run this inside Arch Linux ARM64." >&2; exit 1; }
 
-jobs="${ARCHMOBILE_BUILD_JOBS:-2}"
-[[ "$jobs" =~ ^[1-4]$ ]] || { echo "ARCHMOBILE_BUILD_JOBS must be between 1 and 4." >&2; exit 1; }
+if [[ -n "${ARCHMOBILE_BUILD_JOBS:-}" ]]; then
+  jobs="$ARCHMOBILE_BUILD_JOBS"
+  [[ "$jobs" =~ ^[1-4]$ ]] || { echo "ARCHMOBILE_BUILD_JOBS must be between 1 and 4." >&2; exit 1; }
+else
+  available_kb="$(awk '/MemAvailable:/ { print $2 }' /proc/meminfo 2>/dev/null || echo 0)"
+  cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+  [[ "$cores" =~ ^[0-9]+$ ]] || cores=1
+  case "$available_kb" in
+    ''|*[!0-9]*) jobs=1 ;;
+    *) if (( available_kb >= 6291456 )); then jobs=4
+       elif (( available_kb >= 3145728 )); then jobs=2
+       else jobs=1
+       fi ;;
+  esac
+  (( jobs > cores )) && jobs="$cores"
+  (( jobs < 1 )) && jobs=1
+fi
+echo "[Box64] Selected $jobs build job(s) from available RAM and CPU cores."
 
 echo "[Box64] Installing build tools in Arch Linux ARM64…"
 pacman -Syu --needed --noconfirm base-devel cmake git

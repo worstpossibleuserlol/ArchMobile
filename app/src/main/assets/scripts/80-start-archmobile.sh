@@ -135,6 +135,17 @@ run_proot_session() {
   return "$result"
 }
 
+desktop_dpi=120
+if [[ -r "$HOME/.config/archmobile/desktop.conf" ]]; then
+  configured_dpi="$(awk -F= '$1 == "DPI" { print $2; exit }' "$HOME/.config/archmobile/desktop.conf")"
+  case "$configured_dpi" in 96|120|144) desktop_dpi="$configured_dpi" ;; esac
+fi
+shared_args=()
+shared_dir="$HOME/storage/shared/ArchMobile"
+if [[ -d "$shared_dir" && -r "$shared_dir" && -w "$shared_dir" ]]; then
+  shared_args+=(--bind "$shared_dir:/mnt/shared")
+fi
+
 desktop_ready=0
 if command -v termux-x11 >/dev/null 2>&1 \
   && /system/bin/pm path com.termux.x11 >/dev/null 2>&1 \
@@ -145,7 +156,7 @@ fi
 
 if [[ "$desktop_ready" -eq 1 ]]; then
   notify starting-desktop "Starting the optional XFCE desktop."
-  termux-x11 :1 >> "$LOG_FILE" 2>&1 &
+  termux-x11 :1 -dpi "$desktop_dpi" >> "$LOG_FILE" 2>&1 &
   x11_pid="$!"
   if /system/bin/am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity; then
     socket_path="$PREFIX/tmp/.X11-unix/X1"
@@ -157,7 +168,7 @@ if [[ "$desktop_ready" -eq 1 ]]; then
     done
     if [[ "$ready" -eq 1 ]]; then
       notify starting-session "Opening the Arch Linux desktop."
-      run_proot_session proot-distro login "$CONTAINER_NAME" --shared-tmp -- \
+      run_proot_session proot-distro login "$CONTAINER_NAME" --shared-tmp "${shared_args[@]}" -- \
         /bin/bash -lc 'export DISPLAY=:1; exec dbus-run-session -- xfce4-session'
       exit $?
     fi
@@ -171,4 +182,4 @@ if [[ "$desktop_ready" -eq 1 ]]; then
 fi
 
 notify starting-session "Opening the Arch Linux ARM64 terminal."
-run_proot_session proot-distro login "$CONTAINER_NAME"
+run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}"

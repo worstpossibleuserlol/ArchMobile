@@ -11,6 +11,6 @@ The integration work is staged so each subsystem can be reviewed independently. 
 | integration/x86_64-qemu | Optional Arch Linux x86_64 container using Termux QEMU user-mode through PRoot-Distro. |
 | integration/box64 | Pinned upstream Box64 source build inside the ARM64 Arch guest. |
 | integration/linux-tools | Optional terminal file manager, resource monitor, system summary, fuzzy finder, and syntax-highlighted file viewer. |
-| integration/session-manager | Android loading screen and Termux launch hand-off, runtime checks, session locking/recovery, verified shutdown, diagnostics, session safety tests, and Android debug-build CI. |
+| integration/session-manager | Android loading screen and launch hand-off; session recovery, verified shutdown, and diagnostics; Runtime Center with rootfs integrity/update checks, safe cache cleanup, full backup/restore/export; XFCE/Thunar controls, DPI and shared-folder integration, explicit Termux:API clipboard helpers; QEMU/Box64 compatibility reporting, per-app launch profiles, memory-aware build tuning, expanded safety tests, and Android debug-build CI. |
 
-The cumulative proposal remains reviewable as draft PR #2. The session-manager work is proposed as a stacked draft PR against integration/linux-tools. The repository's main branch is unchanged.
+The cumulative proposal remains reviewable as draft PR #2. The session-manager branch now carries the cumulative runtime, desktop, filesystem-management, and compatibility integration proposal as a stacked draft PR against integration/linux-tools. The repository's main branch is unchanged.

@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
     private Button openTermux;
     private Button stopSession;
     private Button diagnostics;
+    private Button runtimeCenter;
     private String token;
     private boolean sessionRequested;
 
@@ -143,6 +144,11 @@ public final class MainActivity extends Activity {
         diagnostics.setOnClickListener(v -> runDiagnostics());
         addButton(root, diagnostics);
 
+        runtimeCenter = makeButton("Runtime Center");
+        runtimeCenter.setVisibility(View.GONE);
+        runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
+        addButton(root, runtimeCenter);
+
         TextView footer = new TextView(this);
         footer.setText("Android remains the host system · Termux + PRoot-Distro run Linux");
         footer.setTextSize(11);
@@ -220,10 +226,17 @@ public final class MainActivity extends Activity {
     }
 
     private void dispatchScript(String asset, String task, boolean background) {
+        dispatchScript(asset, task, background, false, null);
+    }
+
+    private void dispatchScript(String asset, String task, boolean background, boolean guest, String action) {
         try {
+            if (action != null && !action.matches("[a-z0-9-]+")) throw new IOException("Invalid runtime action.");
             String encoded = android.util.Base64.encodeToString(readAsset(asset), android.util.Base64.NO_WRAP);
-            String command = "ARCHMOBILE_STATUS_TOKEN='" + token + "'; export ARCHMOBILE_STATUS_TOKEN; "
-                    + "printf '%s' '" + encoded + "' | base64 -d | bash";
+            String command = "ARCHMOBILE_STATUS_TOKEN='" + token + "'; export ARCHMOBILE_STATUS_TOKEN; ";
+            if (action != null) command += "ARCHMOBILE_ACTION='" + action + "'; export ARCHMOBILE_ACTION; ";
+            command += "printf '%s' '" + encoded + "' | base64 -d | "
+                    + (guest ? "proot-distro login archmobile -- /bin/bash -s" : "bash");
             Intent commandIntent = new Intent(RUN_ACTION);
             commandIntent.setClassName(TERMUX, TERMUX_SERVICE);
             commandIntent.putExtra(PATH, TERMUX_BASH);
@@ -232,7 +245,7 @@ public final class MainActivity extends Activity {
             commandIntent.putExtra(SESSION_ACTION, "0");
             commandIntent.putExtra(COMMAND_LABEL, "ArchMobile · " + task);
             commandIntent.putExtra(COMMAND_DESCRIPTION,
-                    background ? "Checks and prepares the Arch Linux userspace." : "Starts the Arch Linux session.");
+                    background ? "Runs an ArchMobile maintenance operation." : "Starts an interactive Arch Linux session.");
 
             int requestCode = (int) (System.nanoTime() & 0x7fffffff);
             Intent resultIntent = new Intent(this, RuntimeResultReceiver.class);
@@ -270,6 +283,114 @@ public final class MainActivity extends Activity {
         setLoading(true);
         setStatus("Collecting diagnostics…", "Checking Termux, storage, root filesystem, and active sessions.");
         dispatchScript("90-runtime-diagnostics.sh", "diagnostics", true);
+    }
+
+    private void showRuntimeCenter() {
+        String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
+                "Compatibility", "Performance", "Install terminal tools"};
+        new AlertDialog.Builder(this).setTitle("ArchMobile Runtime Center")
+                .setItems(sections, (dialog, which) -> {
+                    switch (which) {
+                        case 0: showHealthMenu(); break;
+                        case 1: showStorageMenu(); break;
+                        case 2: showDesktopMenu(); break;
+                        case 3: showCompatibilityMenu(); break;
+                        case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
+                        case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
+                    }
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void showHealthMenu() {
+        String[] items = {"Runtime status & resources", "Verify root filesystem",
+                "Update Arch Linux", "Refresh packages & check database", "Clean safe caches",
+                "Update Termux PRoot runtime"};
+        new AlertDialog.Builder(this).setTitle("Runtime health & updates")
+                .setItems(items, (dialog, which) -> {
+                    String[] actions = {"status", "integrity", "update", "repair", "cleanup", "upgrade-host"};
+                    runMaintenance("91-runtime-center.sh", actions[which], false, "runtime-" + actions[which]);
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+
+    private void showStorageMenu() {
+        String[] items = {"Create full Linux backup", "Restore latest backup (replaces rootfs)",
+                "Export latest backup to Android Downloads", "Prepare shared Android folder"};
+        new AlertDialog.Builder(this).setTitle("Backup & storage")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        runMaintenance("91-runtime-center.sh", "backup", false, "backup");
+                    } else if (which == 1) {
+                        new AlertDialog.Builder(this).setTitle("Replace Arch Linux rootfs?")
+                                .setMessage("Restore replaces the current ArchMobile filesystem with the latest backup. A safety backup is made first, but keep another copy too.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Restore", (d, w) ->
+                                        runMaintenance("91-runtime-center.sh", "restore", false, "restore"))
+                                .show();
+                    } else if (which == 2) {
+                        runMaintenance("91-runtime-center.sh", "export", false, "export-backup");
+                    } else {
+                        runMaintenance("92-desktop-center.sh", "share", false, "share-folder");
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+
+    private void showDesktopMenu() {
+        String[] items = {"Install XFCE + Termux:X11 packages", "Display scaling: 96 DPI",
+                "Display scaling: 120 DPI", "Display scaling: 144 DPI", "Keyboard settings",
+                "Mouse settings", "Display settings", "Open Thunar file manager",
+                "Prepare shared Android folder", "Install clipboard helpers"};
+        new AlertDialog.Builder(this).setTitle("Desktop & sharing")
+                .setItems(items, (dialog, which) -> {
+                    String[] actions = {"install", "dpi-96", "dpi-120", "dpi-144", "keyboard",
+                            "mouse", "display", "file-manager", "share", "clipboard"};
+                    runMaintenance("92-desktop-center.sh", actions[which], false, "desktop-" + actions[which]);
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+
+    private void showCompatibilityMenu() {
+        String[] items = {"Compatibility report", "Install optional Arch Linux x86_64 / QEMU profile",
+                "Open x86_64 Arch Linux session", "Build Box64 in ARM64 Arch", "Install per-app launch profiles"};
+        new AlertDialog.Builder(this).setTitle("Compatibility")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            runMaintenance("93-compatibility-center.sh", "status", false, "compatibility-report");
+                            break;
+                        case 1:
+                            runMaintenance("81-install-x86_64-arch.sh", null, false, "install-qemu-x86_64");
+                            break;
+                        case 2:
+                            startInteractiveScript("82-open-x86_64-arch.sh", "x86_64-session");
+                            break;
+                        case 3:
+                            runMaintenance("90-build-box64.sh", null, true, "build-box64", true);
+                            break;
+                        case 4:
+                            runMaintenance("95-install-app-profiles.sh", null, true, "install-app-profiles", true);
+                            break;
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+
+    private void runMaintenance(String asset, String action, boolean guest, String task) {
+        runMaintenance(asset, action, true, task, guest);
+    }
+
+    private void runMaintenance(String asset, String action, boolean background, String task, boolean guest) {
+        token = UUID.randomUUID().toString().replace("-", "");
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
+        setLoading(true);
+        setStatus("Running " + task.replace('-', ' ') + "…",
+                "ArchMobile is working through Termux. Do not close Termux during this operation.");
+        dispatchScript(asset, "maintenance-" + task, background, guest, action);
+    }
+
+    private void startInteractiveScript(String asset, String task) {
+        token = UUID.randomUUID().toString().replace("-", "");
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
+        setLoading(true);
+        setStatus("Opening " + task.replace('-', ' ') + "…", "Starting the optional Linux environment.");
+        dispatchScript(asset, task, false, false, null);
     }
 
     private byte[] readAsset(String name) throws IOException {
@@ -322,6 +443,7 @@ public final class MainActivity extends Activity {
         openTermux.setVisibility(View.GONE);
         stopSession.setVisibility(View.GONE);
         diagnostics.setVisibility(View.GONE);
+        runtimeCenter.setVisibility(View.GONE);
     }
 
     private void showFailure(String title, String description) {
@@ -332,6 +454,7 @@ public final class MainActivity extends Activity {
         retry.setVisibility(View.VISIBLE);
         openTermux.setVisibility(View.VISIBLE);
         diagnostics.setVisibility(View.VISIBLE);
+        runtimeCenter.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.GONE);
     }
 
@@ -342,6 +465,7 @@ public final class MainActivity extends Activity {
         openTermux.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.VISIBLE);
         diagnostics.setVisibility(View.VISIBLE);
+        runtimeCenter.setVisibility(View.VISIBLE);
     }
 
     private int dp(int value) {
@@ -370,6 +494,7 @@ public final class MainActivity extends Activity {
                 activity.setStatus("An Arch Linux session is already active", message);
                 activity.openTermux.setVisibility(View.VISIBLE);
                 activity.diagnostics.setVisibility(View.VISIBLE);
+                activity.runtimeCenter.setVisibility(View.VISIBLE);
             } else if ("session-active".equals(stage)) {
                 activity.showRunning();
             } else if ("stopped".equals(stage)) {
@@ -377,6 +502,7 @@ public final class MainActivity extends Activity {
                 activity.setStatus("Arch Linux session stopped", message);
                 activity.retry.setVisibility(View.VISIBLE);
                 activity.diagnostics.setVisibility(View.VISIBLE);
+                activity.runtimeCenter.setVisibility(View.VISIBLE);
             } else {
                 activity.setLoading(true);
                 activity.setStatus(message, "ArchMobile is preparing the Linux userspace.");
@@ -419,11 +545,13 @@ public final class MainActivity extends Activity {
                 setStatus("ArchMobile is already preparing", "Another launch is checking the runtime. Retry after it finishes.");
                 retry.setVisibility(View.VISIBLE);
                 openTermux.setVisibility(View.VISIBLE);
+                runtimeCenter.setVisibility(View.VISIBLE);
             } else if (exitCode == 24) {
                 setLoading(false);
                 setStatus("An Arch Linux session is already active", "Duplicate launch blocked. Open Termux to return to your running Linux environment.");
                 openTermux.setVisibility(View.VISIBLE);
                 diagnostics.setVisibility(View.VISIBLE);
+                runtimeCenter.setVisibility(View.VISIBLE);
             } else {
                 showFailure("Arch Linux preparation failed",
                         nonEmpty(stderr, stdout, "The runtime exited with code " + exitCode + ". Run diagnostics."));
@@ -434,11 +562,13 @@ public final class MainActivity extends Activity {
                 setStatus("Arch Linux session ended", "The terminal or desktop was closed. Tap Retry to launch Arch Linux again.");
                 retry.setVisibility(View.VISIBLE);
                 diagnostics.setVisibility(View.VISIBLE);
+                runtimeCenter.setVisibility(View.VISIBLE);
             } else if (exitCode == 23 || exitCode == 24) {
                 setLoading(false);
                 setStatus("An Arch Linux session is already active", "A duplicate launch was blocked. Open Termux to use the existing session.");
                 openTermux.setVisibility(View.VISIBLE);
                 diagnostics.setVisibility(View.VISIBLE);
+                runtimeCenter.setVisibility(View.VISIBLE);
             } else {
                 showFailure("Arch Linux session stopped unexpectedly",
                         nonEmpty(stderr, stdout, "The session exited with code " + exitCode + "."));
@@ -449,6 +579,14 @@ public final class MainActivity extends Activity {
                     nonEmpty(stdout, stderr, "Stop command exit code: " + exitCode));
             retry.setVisibility(View.VISIBLE);
             diagnostics.setVisibility(View.VISIBLE);
+            runtimeCenter.setVisibility(View.VISIBLE);
+        } else if ("x86_64-session".equals(task)) {
+            setLoading(false);
+            setStatus(exitCode == 0 ? "x86_64 Linux session ended" : "x86_64 Linux session stopped",
+                    nonEmpty(stdout, stderr, "x86_64 session exit code: " + exitCode));
+            retry.setVisibility(View.VISIBLE);
+            openTermux.setVisibility(View.VISIBLE);
+            runtimeCenter.setVisibility(View.VISIBLE);
         } else if ("diagnostics".equals(task)) {
             setLoading(false);
             headline.setText("Runtime diagnostics completed");
@@ -457,6 +595,19 @@ public final class MainActivity extends Activity {
                     .setMessage(nonEmpty(stdout, stderr, "No diagnostic output was returned."))
                     .setPositiveButton("Close", null).show();
             retry.setVisibility(View.VISIBLE);
+            runtimeCenter.setVisibility(View.VISIBLE);
+        } else if (task != null && task.startsWith("maintenance-")) {
+            setLoading(false);
+            boolean success = exitCode == 0;
+            String output = nonEmpty(stdout, stderr, internalMessage.isEmpty()
+                    ? "The command exited with code " + exitCode + "." : internalMessage);
+            setStatus(success ? "ArchMobile operation completed" : "ArchMobile operation failed",
+                    success ? "Review the operation report below." : "Review the error report below, then retry or run diagnostics.");
+            runtimeCenter.setVisibility(View.VISIBLE);
+            new AlertDialog.Builder(this).setTitle(task.substring("maintenance-".length()).replace('-', ' ')
+                    + (success ? " — completed" : " — failed"))
+                    .setMessage(output.length() > 12000 ? output.substring(0, 12000) + "\n… output truncated …" : output)
+                    .setPositiveButton("Close", null).show();
         }
     }
 

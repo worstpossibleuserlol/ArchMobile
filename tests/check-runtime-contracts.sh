@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh)
 for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done
@@ -48,4 +48,32 @@ grep -Fq -- '-DBAD_SIGNAL=ON' "$scripts/90-build-box64.sh"
 grep -Fq 'box64 ./program' "$scripts/90-build-box64.sh"
 grep -Fq 'nnn btop fastfetch fzf bat' "$scripts/85-install-linux-tools.sh"
 grep -Fq 'exec nnn' "$scripts/86-open-file-manager.sh"
+
+runtime="$scripts/91-runtime-center.sh"
+desktop="$scripts/92-desktop-center.sh"
+compat="$scripts/93-compatibility-center.sh"
+performance="$scripts/94-performance-center.sh"
+profiles="$scripts/95-install-app-profiles.sh"
+grep -Fq 'proot-distro backup' "$runtime"
+grep -Fq 'proot-distro restore' "$runtime"
+grep -Fq 'clear-cache --orphan' "$runtime"
+grep -Fq 'flock -n 8' "$runtime"
+grep -Fq 'flock -n 9' "$runtime"
+grep -Fq 'pacman -Dk' "$runtime"
+grep -Fq 'termux-x11-nightly' "$desktop"
+grep -Fq 'xfce4-display-settings' "$desktop"
+grep -Fq 'termux-clipboard-set' "$desktop"
+grep -Fq 'archmobile-clipboard-paste' "$desktop"
+grep -Fq 'qemu-x86_64' "$compat"
+grep -Fq 'MemAvailable' "$performance"
+grep -Fq 'archmobile-app-profile' "$profiles"
+grep -Fq 'box64' "$profiles"
+grep -Fq -- '-dpi "$desktop_dpi"' "$start"
+grep -Fq -- '--bind "$shared_dir:/mnt/shared"' "$start"
+grep -Fq 'runtimeCenter' "$activity"
+grep -Fq 'showRuntimeCenter' "$activity"
+grep -Fq 'maintenance-' "$activity"
+grep -Fq '95-install-app-profiles.sh' "$activity"
+[[ -s "$root/tests/test-runtime-center.sh" ]]
+
 echo "ArchMobile runtime integration contracts passed."

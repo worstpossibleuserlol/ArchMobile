@@ -57,3 +57,12 @@ No Termux or PRoot-Distro application source is copied into ArchMobile. See upst
 - Android can stop Termux in the background or prevent it from opening a foreground activity; user-visible Termux permissions and notifications remain part of the flow.
 - A session that was started manually in Termux, rather than by ArchMobile, is detected as an active session for the ArchMobile container and blocks a second automatic launch.
 - The PID record is for ArchMobile's foreground session only. PRoot-Distro's live session list remains the source of truth.
+
+
+## Maintenance coordination
+
+The Runtime Center uses the same ArchMobile preparation and session lock files as the launch flow and checks the PRoot-Distro session registry before operations that modify container state. Rootfs backup/restore and package/cache maintenance are not started while an ArchMobile session is active. This is an additional ArchMobile guard; PRoot-Distro still applies its own container locks.
+
+The Android controller dispatches host maintenance scripts through Termux RUN_COMMAND. Guest-only scripts (Box64 build, terminal toolkit, app-profile installer) are streamed to `proot-distro login archmobile -- /bin/bash -s`, so host/guest commands are not confused.
+
+Backup and restore are intentionally manual Runtime Center actions, not part of automatic startup. The loading screen still transitions directly to the ARM64 Linux terminal or the available XFCE session.

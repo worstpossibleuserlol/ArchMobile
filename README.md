@@ -26,6 +26,16 @@ ArchMobile uses PRoot-Distro's session registry to prevent duplicate sessions an
 
 See docs/session-manager.md for the session model and safety checks.
 
+## Runtime Center, backups, and desktop controls
+
+After the launch hand-off, the Runtime Center can check the installed environment, validate essential rootfs files and Pacman metadata, update Arch Linux, refresh package metadata, report storage and RAM, and safely clean package/unused image caches. Maintenance actions refuse to run while an ArchMobile session is active.
+
+Full rootfs backups use PRoot-Distro's archive format and are stored in Termux at `~/ArchMobileBackups`. Restore replaces the matching rootfs, so the app asks for confirmation and creates a safety backup first. Export copies the latest regular backup to Android Downloads. To migrate to a new device, copy the archive into the new Termux `~/ArchMobileBackups` directory and use Restore.
+
+The Desktop menu installs XFCE/Thunar and Termux:X11 packages, opens XFCE keyboard/mouse/display settings, saves a validated 96/120/144 DPI preference, and can bind `~/storage/shared/ArchMobile` into the guest at `/mnt/shared`. Run `termux-setup-storage` in Termux and grant Android storage permission before enabling the shared folder. Clipboard helpers are explicit terminal commands and require the separate Termux:API Android companion app; continuous clipboard synchronization is not claimed.
+
+Compatibility tools include the existing optional QEMU x86_64 guest, the guest-side Box64 build, and per-app ARM64/Box64 launch profiles. Performance suggestions use current available memory and CPU count to choose a conservative Box64 build parallelism; they are not benchmark results.
+
 ## Requirements
 
 - ARM64 Android device for the default Arch Linux ARM64 environment.

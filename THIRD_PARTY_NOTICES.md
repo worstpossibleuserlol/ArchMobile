@@ -14,6 +14,7 @@ ArchMobile does not currently vendor upstream application source or prebuilt ups
 - [fastfetch](https://github.com/fastfetch-cli/fastfetch) — MIT — installed as an Arch package in the optional terminal toolkit.
 - [fzf](https://github.com/junegunn/fzf) — MIT — installed as an Arch package in the optional terminal toolkit.
 - [bat](https://github.com/sharkdp/bat) — Apache-2.0 — installed as an Arch package in the optional terminal toolkit.
+- [Termux:API](https://github.com/termux/termux-api) — GPLv3 — optional external clipboard bridge; its companion Android app and package are user-installed.
 - [Termux:Boot](https://github.com/termux/termux-boot) — GPL-3.0 — evaluated only; not a runtime dependency.
 
 The Android controller uses Termux's documented RUN_COMMAND interface and does not embed or modify Termux application code. Preserve corresponding upstream notices if a future revision vendors source or ships upstream binaries.
