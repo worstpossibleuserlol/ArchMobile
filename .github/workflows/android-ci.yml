@@ -169,6 +169,9 @@ jobs:
       - name: Test bundled Arch Linux rootfs import and integrity
         run: bash tests/test-bundled-rootfs.sh
 
+      - name: Test offline desktop and developer suite contracts
+        run: bash tests/test-offline-suite.sh
+
       - name: Download fully provisioned Arch Linux ARM64 rootfs
         uses: actions/download-artifact@v4
         with:
