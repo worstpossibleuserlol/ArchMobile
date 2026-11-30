@@ -17,7 +17,7 @@ if ! /system/bin/am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity
   exit 1
 fi
 
-socket_path="\${TMPDIR:-$PREFIX/tmp}/.X11-unix/X1"
+socket_path="${TMPDIR:-$PREFIX/tmp}/.X11-unix/X1"
 ready=0
 for _ in {1..30}; do
   if [[ -S "$socket_path" ]]; then ready=1; break; fi
