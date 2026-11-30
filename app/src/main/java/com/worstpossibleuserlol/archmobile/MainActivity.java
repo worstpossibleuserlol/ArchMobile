@@ -56,6 +56,7 @@ public final class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 4102;
     private static final int ROOTFS_STORAGE_PERMISSION_REQUEST = 4103;
     private static final String ROOTFS_ARCHIVE = "ArchLinuxARM-aarch64-latest.tar.gz";
+    private static final String ROOTFS_ASSET = "ArchLinuxARM-aarch64-latest.rootfs";
     private static final String ROOTFS_SIDECAR = ROOTFS_ARCHIVE + ".sha256";
     private static final String ROOTFS_RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/ArchMobile/";
     private static final String ROOTFS_EXPORT_KEY = "bundled_rootfs_sha256";
@@ -269,7 +270,7 @@ public final class MainActivity extends Activity {
                         java.nio.charset.StandardCharsets.UTF_8).trim();
                 Matcher matcher = Pattern.compile("^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
                         .matcher(manifest);
-                if (!matcher.matches() || !ROOTFS_ARCHIVE.equals(matcher.group(2))) {
+                if (!matcher.matches() || !ROOTFS_ASSET.equals(matcher.group(2))) {
                     throw new IOException("The bundled Arch Linux rootfs manifest is invalid.");
                 }
                 String expectedSha256 = matcher.group(1);
@@ -283,7 +284,7 @@ public final class MainActivity extends Activity {
                 if (!staged) {
                     deleteDownload(ROOTFS_ARCHIVE);
                     deleteDownload(ROOTFS_SIDECAR);
-                    try (InputStream input = getAssets().open("rootfs/" + ROOTFS_ARCHIVE)) {
+                    try (InputStream input = getAssets().open("rootfs/" + ROOTFS_ASSET)) {
                         String actualSha256 = writeDownload(ROOTFS_ARCHIVE,
                                 "application/gzip", input, expectedSha256);
                         if (!expectedSha256.equals(actualSha256)) {
