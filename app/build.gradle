@@ -18,4 +18,15 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    // The bundled root filesystem is already gzip-compressed; do not recompress it in the APK.
+    androidResources {
+        noCompress += ["rootfs"]
+    }
+
+}
+
+dependencies {
+    // Render the Apache-2.0 loading animation sourced from LoadingOverlay.
+    implementation 'com.airbnb.android:lottie:6.7.1'
 }

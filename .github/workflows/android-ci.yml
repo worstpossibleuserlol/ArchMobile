@@ -40,6 +40,65 @@ jobs:
       - name: Test Arch App Store package filtering and transaction safety
         run: bash tests/test-arch-app-store.sh
 
+      - name: Test bundled Arch Linux rootfs import and integrity
+        run: bash tests/test-bundled-rootfs.sh
+
+      - name: Download and verify official Arch Linux ARM64 root filesystem
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y curl gnupg gzip
+          work="$RUNNER_TEMP/archmobile-rootfs"
+          mkdir -p "$work" app/src/main/assets/rootfs
+          archive="$work/ArchLinuxARM-aarch64-latest.tar.gz"
+          signature="$work/ArchLinuxARM-aarch64-latest.tar.gz.sig"
+          base_url="https://mirror.ufscar.br/archlinux-arm/os"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
+            --output "$archive" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
+            --output "$signature" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz.sig"
+
+          signing_key="68B3537F39A313B3E574D06777193F152BDBE6A6"
+          gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "$signing_key"
+          actual_fingerprint="$(gpg --batch --with-colons --fingerprint "$signing_key" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          [[ "$actual_fingerprint" == "$signing_key" ]] || {
+            echo "Arch Linux ARM signing-key fingerprint mismatch." >&2
+            exit 1
+          }
+          gpg --batch --verify "$signature" "$archive"
+          gzip -t "$archive"
+
+          archive_bytes="$(stat -c '%s' "$archive")"
+          max_archive_bytes=1500000000
+          (( archive_bytes > 0 && archive_bytes < max_archive_bytes )) || {
+            echo "The official rootfs archive is empty or exceeds the 1.5 GB APK payload safety limit." >&2
+            exit 1
+          }
+          cp "$archive" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+          cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.tar.gz.sig
+          (
+            cd app/src/main/assets/rootfs
+            sha256sum ArchLinuxARM-aarch64-latest.rootfs > manifest.sha256
+          )
+          {
+            echo "source=$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
+            echo "signature_fingerprint=$actual_fingerprint"
+            echo "archive_bytes=$archive_bytes"
+            echo "sha256=$(cut -d ' ' -f 1 app/src/main/assets/rootfs/manifest.sha256)"
+          } > app/src/main/assets/rootfs/provenance.txt
+          echo "Bundled official Arch Linux ARM64 base rootfs: $archive_bytes bytes"
+          cat app/src/main/assets/rootfs/manifest.sha256
+
+      - name: Verify bundled rootfs build inputs
+        run: |
+          test -s app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+          test -s app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.tar.gz.sig
+          test -s app/src/main/assets/rootfs/manifest.sha256
+          test -s app/src/main/assets/rootfs/provenance.txt
+          (cd app/src/main/assets/rootfs && sha256sum -c manifest.sha256)
+          gzip -t app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -62,17 +121,203 @@ jobs:
       - name: Compile debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Prepare ArchMobile APK
+      - name: Prepare and split ArchMobile APK
         run: |
+          set -Eeuo pipefail
           cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_Linux.apk
           sha256sum ArchMobile_Linux.apk | tee ArchMobile_Linux.apk.sha256
+          cp app/src/main/assets/rootfs/provenance.txt ArchMobile_Linux.rootfs.txt
+          stat -c 'Final APK size: %s bytes' ArchMobile_Linux.apk
+          unzip -l ArchMobile_Linux.apk | grep 'assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs'
+          split -b 75M --numeric-suffixes=0 --suffix-length=2 \
+            ArchMobile_Linux.apk ArchMobile_Linux.apk.part-
+          ls -lh ArchMobile_Linux.apk.part-*
 
-      - name: Upload ArchMobile APK
+      - name: Upload ArchMobile APK part 00
         uses: actions/upload-artifact@v4
         with:
-          name: ArchMobile_Linux
+          name: ArchMobile_Linux_part_00
+          path: ArchMobile_Linux.apk.part-00
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 01
+        if: hashFiles('ArchMobile_Linux.apk.part-01') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_01
+          path: ArchMobile_Linux.apk.part-01
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 02
+        if: hashFiles('ArchMobile_Linux.apk.part-02') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_02
+          path: ArchMobile_Linux.apk.part-02
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 03
+        if: hashFiles('ArchMobile_Linux.apk.part-03') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_03
+          path: ArchMobile_Linux.apk.part-03
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 04
+        if: hashFiles('ArchMobile_Linux.apk.part-04') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_04
+          path: ArchMobile_Linux.apk.part-04
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 05
+        if: hashFiles('ArchMobile_Linux.apk.part-05') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_05
+          path: ArchMobile_Linux.apk.part-05
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 06
+        if: hashFiles('ArchMobile_Linux.apk.part-06') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_06
+          path: ArchMobile_Linux.apk.part-06
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 07
+        if: hashFiles('ArchMobile_Linux.apk.part-07') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_07
+          path: ArchMobile_Linux.apk.part-07
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 08
+        if: hashFiles('ArchMobile_Linux.apk.part-08') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_08
+          path: ArchMobile_Linux.apk.part-08
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 09
+        if: hashFiles('ArchMobile_Linux.apk.part-09') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_09
+          path: ArchMobile_Linux.apk.part-09
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 10
+        if: hashFiles('ArchMobile_Linux.apk.part-10') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_10
+          path: ArchMobile_Linux.apk.part-10
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 11
+        if: hashFiles('ArchMobile_Linux.apk.part-11') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_11
+          path: ArchMobile_Linux.apk.part-11
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 12
+        if: hashFiles('ArchMobile_Linux.apk.part-12') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_12
+          path: ArchMobile_Linux.apk.part-12
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 13
+        if: hashFiles('ArchMobile_Linux.apk.part-13') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_13
+          path: ArchMobile_Linux.apk.part-13
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 14
+        if: hashFiles('ArchMobile_Linux.apk.part-14') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_14
+          path: ArchMobile_Linux.apk.part-14
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 15
+        if: hashFiles('ArchMobile_Linux.apk.part-15') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_15
+          path: ArchMobile_Linux.apk.part-15
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 16
+        if: hashFiles('ArchMobile_Linux.apk.part-16') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_16
+          path: ArchMobile_Linux.apk.part-16
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 17
+        if: hashFiles('ArchMobile_Linux.apk.part-17') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_17
+          path: ArchMobile_Linux.apk.part-17
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 18
+        if: hashFiles('ArchMobile_Linux.apk.part-18') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_18
+          path: ArchMobile_Linux.apk.part-18
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 19
+        if: hashFiles('ArchMobile_Linux.apk.part-19') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_19
+          path: ArchMobile_Linux.apk.part-19
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_metadata
           path: |
-            ArchMobile_Linux.apk
             ArchMobile_Linux.apk.sha256
+            ArchMobile_Linux.rootfs.txt
           if-no-files-found: error
           retention-days: 14

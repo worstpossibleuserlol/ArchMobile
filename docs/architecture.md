@@ -6,12 +6,17 @@ ArchMobile is an Android entry point for an ARM64 Arch Linux userspace. It does 
         |
         +-- full-screen loading UI
         |
+        +-- bundled Arch Linux ARM64 rootfs asset
+        |       +-- SHA-256 manifest generated after upstream PGP verification
+        |       +-- copied by Android MediaStore into Downloads/ArchMobile
+        |
         +-- Termux RUN_COMMAND (background preparation + result callback)
-        |       |
-        |       +-- 79-prepare-archmobile.sh
-        |               +-- dependency and storage checks
-        |               +-- Arch ARM64 rootfs download/import if absent
-        |               +-- first-boot initialization and guest checks
+                |
+                +-- 79-prepare-archmobile.sh
+                        +-- dependency, shared-storage, and free-space checks
+                        +-- SHA-256 + gzip validation of the bundled archive
+                        +-- local PRoot-Distro ARM64 import if absent
+                        +-- offline first-boot keyring initialization and guest checks
         |
         +-- Termux RUN_COMMAND (foreground session)
                 |
@@ -28,7 +33,9 @@ RuntimeResultReceiver: one-shot Termux command results
 ## Why this design
 
 - PRoot-Distro is the maintained container-management layer, so ArchMobile does not maintain its own rootfs extractor or process wrapper.
-- The ARM64 root filesystem is downloaded over HTTPS from the official Arch Linux ARM generic AArch64 page. That page does not publish a detached signature for the rootfs tarball, so the setup script checks the gzip stream but does not claim cryptographic archive-signature verification. Arch Linux ARM package-signature verification is initialized separately inside the guest.
+- The APK build downloads the official Arch Linux ARM generic AArch64 rootfs and its detached signature. CI imports the published Arch Linux ARM signing key, checks its full fingerprint against `68B3537F39A313B3E574D06777193F152BDBE6A6`, verifies the signature, checks gzip integrity, and writes a SHA-256 manifest. The APK embeds the archive, signature, and provenance record. On Android, MainActivity streams the archive to `Downloads/ArchMobile` through MediaStore; Termux reads it through its shared-storage link after the user runs `termux-setup-storage`. PRoot-Distro imports it into Termux private storage, then the staged Downloads copy is deleted after successful validation.
+
+- The generic rootfs provides Arch Linux ARM's base AArch64 userspace and also contains a kernel package. ArchMobile does not boot that kernel: PRoot runs the userspace on Android's existing kernel. The first import and keyring initialization can be completed without downloading another rootfs or performing a full package upgrade. Users can run a normal full upgrade later through Runtime Center.
 - Termux owns Linux-side binaries and storage. ArchMobile invokes a small, fixed set of bundled scripts through Termux's documented RUN_COMMAND interface and receives the callback in Java.
 - PRoot-Distro's ps registry supplies the session PID/container mapping. ArchMobile stores the PID and process start-time for its foreground session, verifies both before shutdown, then uses PRoot-Distro's kill command to stop that tracked guest process tree.
 - Termux:X11 is a separate optional Android app plus a Termux package. The desktop launcher waits for the Termux:X11 display socket and uses PRoot-Distro's --shared-tmp option, DISPLAY=:1, and dbus-run-session.

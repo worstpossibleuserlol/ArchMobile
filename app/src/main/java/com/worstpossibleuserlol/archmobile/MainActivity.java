@@ -4,16 +4,24 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.database.Cursor;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import com.airbnb.lottie.LottieAnimationView;
+import com.airbnb.lottie.LottieDrawable;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -21,6 +29,12 @@ import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.ByteArrayInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -40,6 +54,13 @@ public final class MainActivity extends Activity {
     private static final String RUN_ACTION = "com.termux.RUN_COMMAND";
     private static final String RUN_PERMISSION = "com.termux.permission.RUN_COMMAND";
     private static final int PERMISSION_REQUEST = 4102;
+    private static final int ROOTFS_STORAGE_PERMISSION_REQUEST = 4103;
+    private static final String ROOTFS_ARCHIVE = "ArchLinuxARM-aarch64-latest.tar.gz";
+    private static final String ROOTFS_ASSET = "ArchLinuxARM-aarch64-latest.rootfs";
+    private static final String ROOTFS_SIDECAR = ROOTFS_ARCHIVE + ".sha256";
+    private static final String ROOTFS_RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/ArchMobile/";
+    private static final String ROOTFS_EXPORT_KEY = "bundled_rootfs_sha256";
+    private static final String ROOTFS_IMPORTED_KEY = "bundled_rootfs_imported";
 
     private static final String PATH = "com.termux.RUN_COMMAND_PATH";
     private static final String ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS";
@@ -52,7 +73,7 @@ public final class MainActivity extends Activity {
 
     private TextView headline;
     private TextView detail;
-    private ProgressBar spinner;
+    private LottieAnimationView spinner;
     private Button retry;
     private Button openTermux;
     private Button stopSession;
@@ -74,6 +95,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (current.get() == this) current.clear();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (spinner != null) spinner.cancelAnimation();
         super.onDestroy();
     }
 
@@ -101,13 +123,36 @@ public final class MainActivity extends Activity {
         subtitleParams.topMargin = dp(8);
         root.addView(subtitle, subtitleParams);
 
-        spinner = new ProgressBar(this);
-        spinner.setIndeterminate(true);
-        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        // Apache-2.0 Lottie spinner adapted from MohamedAbulgasem/LoadingOverlay.
+        // Keep the native progress indicator visible until the animation has parsed.
+        FrameLayout spinnerFrame = new FrameLayout(this);
+        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(72), dp(72));
         spinParams.gravity = Gravity.CENTER_HORIZONTAL;
-        spinParams.topMargin = dp(44);
+        spinParams.topMargin = dp(32);
         spinParams.bottomMargin = dp(24);
-        root.addView(spinner, spinParams);
+        ProgressBar fallbackSpinner = new ProgressBar(this);
+        fallbackSpinner.setIndeterminate(true);
+        FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
+                dp(48), dp(48), Gravity.CENTER);
+        spinnerFrame.addView(fallbackSpinner, fallbackParams);
+        spinner = new LottieAnimationView(this);
+        spinner.setVisibility(View.GONE);
+        spinner.setRepeatCount(LottieDrawable.INFINITE);
+        spinner.setFailureListener(error -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            spinner.setVisibility(View.GONE);
+            fallbackSpinner.setVisibility(View.VISIBLE);
+        }));
+        spinner.addLottieOnCompositionLoadedListener(composition -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            fallbackSpinner.setVisibility(View.GONE);
+            spinner.setVisibility(View.VISIBLE);
+            spinner.playAnimation();
+        }));
+        spinner.setAnimation(R.raw.archmobile_loading);
+        spinnerFrame.addView(spinner,
+                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        root.addView(spinnerFrame, spinParams);
 
         headline = new TextView(this);
         headline.setText("Checking Android and Termux…");
@@ -118,7 +163,7 @@ public final class MainActivity extends Activity {
         root.addView(headline, new LinearLayout.LayoutParams(-1, -2));
 
         detail = new TextView(this);
-        detail.setText("Preparing your Linux environment. The first launch downloads the Arch Linux ARM64 filesystem.");
+        detail.setText("Preparing your bundled Arch Linux ARM64 system. The first launch imports the filesystem included in this APK.");
         detail.setTextSize(13);
         detail.setTextColor(Color.rgb(176, 190, 197));
         detail.setGravity(Gravity.CENTER);
@@ -197,9 +242,227 @@ public final class MainActivity extends Activity {
             requestPermissions(new String[]{RUN_PERMISSION}, PERMISSION_REQUEST);
             return;
         }
+        if (Build.VERSION.SDK_INT < 29
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    ROOTFS_STORAGE_PERMISSION_REQUEST);
+            return;
+        }
         token = UUID.randomUUID().toString().replace("-", "");
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
-        dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) {
+            setStatus("Checking installed Arch Linux…",
+                    "The bundled base system is already imported. Checking the Termux runtime.");
+            dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+        } else {
+            prepareBundledRootfs();
+        }
+    }
+
+    private void prepareBundledRootfs() {
+        setLoading(true);
+        setStatus("Preparing bundled Arch Linux…",
+                "Checking the included ARM64 filesystem and staging it for Termux.");
+        new Thread(() -> {
+            try {
+                String manifest = new String(readRootfsAsset("manifest.sha256"),
+                        java.nio.charset.StandardCharsets.UTF_8).trim();
+                Matcher matcher = Pattern.compile("^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
+                        .matcher(manifest);
+                if (!matcher.matches() || !ROOTFS_ASSET.equals(matcher.group(2))) {
+                    throw new IOException("The bundled Arch Linux rootfs manifest is invalid.");
+                }
+                String expectedSha256 = matcher.group(1);
+                android.content.SharedPreferences preferences =
+                        getSharedPreferences(PREFS, MODE_PRIVATE);
+                boolean staged = expectedSha256.equals(
+                        preferences.getString(ROOTFS_EXPORT_KEY, ""))
+                        && downloadExists(ROOTFS_ARCHIVE)
+                        && downloadExists(ROOTFS_SIDECAR)
+                        && isStagedArchiveValid(expectedSha256);
+                if (!staged) {
+                    deleteDownload(ROOTFS_ARCHIVE);
+                    deleteDownload(ROOTFS_SIDECAR);
+                    try (InputStream input = getAssets().open("rootfs/" + ROOTFS_ASSET)) {
+                        String actualSha256 = writeDownload(ROOTFS_ARCHIVE,
+                                "application/gzip", input, expectedSha256);
+                        if (!expectedSha256.equals(actualSha256)) {
+                            deleteDownload(ROOTFS_ARCHIVE);
+                            throw new IOException("The bundled Arch Linux archive failed its SHA-256 check.");
+                        }
+                    }
+                    String sidecar = expectedSha256 + "  " + ROOTFS_ARCHIVE + "\n";
+                    writeDownload(ROOTFS_SIDECAR, "text/plain",
+                            new ByteArrayInputStream(sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                            null);
+                    preferences.edit().putString(ROOTFS_EXPORT_KEY, expectedSha256).commit();
+                }
+                runOnUiThread(() -> {
+                    setStatus("Importing bundled Arch Linux…",
+                            "The official ARM64 root filesystem is staged. Termux will import it locally.");
+                    dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> showFailure("Could not stage bundled Arch Linux",
+                        message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry."));
+            }
+        }, "ArchMobile-rootfs-export").start();
+    }
+
+    private boolean isStagedArchiveValid(String expectedSha256) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        if (Build.VERSION.SDK_INT >= 29) {
+            Uri uri = findDownload(ROOTFS_ARCHIVE);
+            if (uri == null) return false;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) return false;
+                byte[] buffer = new byte[1024 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+            }
+        } else {
+            File file = new File(new File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "ArchMobile"), ROOTFS_ARCHIVE);
+            if (!file.isFile() || !file.canRead()) return false;
+            try (InputStream input = new java.io.FileInputStream(file)) {
+                byte[] buffer = new byte[1024 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+            }
+        }
+        return expectedSha256.equals(toHex(digest.digest()));
+    }
+
+    private Uri findDownload(String displayName) {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                + MediaStore.MediaColumns.RELATIVE_PATH + "=?";
+        try (Cursor cursor = getContentResolver().query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.MediaColumns._ID},
+                selection, new String[]{displayName, ROOTFS_RELATIVE_PATH}, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(0);
+                return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
+            }
+        } catch (Exception ignored) {
+            // The caller will attempt a fresh staged export and report any real write error.
+        }
+        return null;
+    }
+
+    private boolean downloadExists(String displayName) {
+        if (Build.VERSION.SDK_INT >= 29) return findDownload(displayName) != null;
+        File file = new File(new File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "ArchMobile"), displayName);
+        return file.isFile() && file.canRead();
+    }
+
+    private void deleteDownload(String displayName) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            Uri existing = findDownload(displayName);
+            if (existing != null) {
+                try { getContentResolver().delete(existing, null, null); }
+                catch (Exception ignored) { }
+            }
+            return;
+        }
+        File file = new File(new File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "ArchMobile"), displayName);
+        if (file.exists() && !file.delete()) {
+            throw new IllegalStateException("Could not replace " + displayName + " in Downloads.");
+        }
+    }
+
+    private String writeDownload(String displayName, String mimeType,
+                                 InputStream input, String expectedSha256) throws Exception {
+        if (Build.VERSION.SDK_INT < 29) {
+            File directory = new File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "ArchMobile");
+            if (!directory.isDirectory() && !directory.mkdirs()) {
+                throw new IOException("Could not create Downloads/ArchMobile.");
+            }
+            File target = new File(directory, displayName);
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long copied = 0;
+            try (InputStream source = input;
+                 OutputStream output = new FileOutputStream(target, false)) {
+                byte[] buffer = new byte[1024 * 1024];
+                int count;
+                while ((count = source.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    digest.update(buffer, 0, count);
+                    copied += count;
+                    updateRootfsProgress(copied);
+                }
+                output.flush();
+            } catch (Exception error) {
+                target.delete();
+                throw error;
+            }
+            String actual = toHex(digest.digest());
+            if (expectedSha256 != null && !expectedSha256.equals(actual)) {
+                target.delete();
+                throw new IOException("SHA-256 mismatch while staging " + displayName + ".");
+            }
+            return actual;
+        }
+
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, ROOTFS_RELATIVE_PATH);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("Android could not create the bundled rootfs file in Downloads.");
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        long copied = 0;
+        try (InputStream source = input;
+             OutputStream output = getContentResolver().openOutputStream(uri, "w")) {
+            if (output == null) throw new IOException("Android could not open the staged rootfs file.");
+            byte[] buffer = new byte[1024 * 1024];
+            int count;
+            while ((count = source.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+                digest.update(buffer, 0, count);
+                copied += count;
+                updateRootfsProgress(copied);
+            }
+            output.flush();
+        } catch (Exception error) {
+            getContentResolver().delete(uri, null, null);
+            throw error;
+        }
+        String actual = toHex(digest.digest());
+        if (expectedSha256 != null && !expectedSha256.equals(actual)) {
+            getContentResolver().delete(uri, null, null);
+            throw new IOException("SHA-256 mismatch while staging " + displayName + ".");
+        }
+        ContentValues ready = new ContentValues();
+        ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        if (getContentResolver().update(uri, ready, null, null) != 1) {
+            getContentResolver().delete(uri, null, null);
+            throw new IOException("Android could not finish publishing the bundled rootfs file.");
+        }
+        return actual;
+    }
+
+    private void updateRootfsProgress(long copiedBytes) {
+        if (copiedBytes == 0 || copiedBytes % (64L * 1024 * 1024) >= 1024 * 1024) return;
+        final long megabytes = copiedBytes / (1024 * 1024);
+        runOnUiThread(() -> setStatus("Staging bundled Arch Linux…",
+                "Copied " + megabytes + " MiB to Downloads/ArchMobile."));
+    }
+
+    private static String toHex(byte[] value) {
+        StringBuilder result = new StringBuilder(value.length * 2);
+        for (byte item : value) result.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
+        return result.toString();
     }
 
     private boolean supportsResultCallbacks() {
@@ -218,6 +481,15 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == ROOTFS_STORAGE_PERMISSION_REQUEST) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                beginLaunch();
+            } else {
+                showFailure("Shared storage permission is required",
+                        "ArchMobile must stage its bundled Linux archive in Downloads so Termux can import it. Grant storage access, then retry.");
+            }
+            return;
+        }
         if (request != PERMISSION_REQUEST) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             beginLaunch();
@@ -709,6 +981,16 @@ public final class MainActivity extends Activity {
         dispatchScript(asset, task, false, false, null);
     }
 
+    private byte[] readRootfsAsset(String name) throws IOException {
+        try (InputStream input = getAssets().open("rootfs/" + name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return output.toByteArray();
+        }
+    }
+
     private byte[] readAsset(String name) throws IOException {
         try (InputStream input = getAssets().open("scripts/" + name);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -855,6 +1137,8 @@ public final class MainActivity extends Activity {
         }
         if ("prepare".equals(task)) {
             if (exitCode == 0) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(ROOTFS_IMPORTED_KEY, true).apply();
                 startLinuxSession();
             } else if (exitCode == 23) {
                 setLoading(false);
@@ -869,8 +1153,13 @@ public final class MainActivity extends Activity {
                 diagnostics.setVisibility(View.VISIBLE);
                 runtimeCenter.setVisibility(View.VISIBLE);
             } else {
-                showFailure("Arch Linux preparation failed",
-                        nonEmpty(stderr, stdout, "The runtime exited with code " + exitCode + ". Run diagnostics."));
+                String preparationOutput = nonEmpty(stderr, stdout,
+                        "The runtime exited with code " + exitCode + ". Run diagnostics.");
+                if (preparationOutput.contains("bundled Arch Linux image is missing")) {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
+                }
+                showFailure("Arch Linux preparation failed", preparationOutput);
             }
         } else if ("session".equals(task)) {
             if (exitCode == 0) {

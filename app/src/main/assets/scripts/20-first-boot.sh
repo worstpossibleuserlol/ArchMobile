@@ -19,9 +19,6 @@ echo "[ArchMobile] Initializing Arch Linux ARM package-signing keys…"
 pacman-key --init
 pacman-key --populate archlinuxarm
 
-echo "[ArchMobile] Updating the new Arch Linux ARM64 installation…"
-pacman -Syu --noconfirm
-
 install -d -m 0755 /var/lib/archmobile
 printf "%s\n" "initialized" > /var/lib/archmobile/.initialized.tmp
 mv /var/lib/archmobile/.initialized.tmp /var/lib/archmobile/.initialized
