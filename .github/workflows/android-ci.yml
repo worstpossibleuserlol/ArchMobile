@@ -111,6 +111,7 @@ jobs:
             exit 1
           fi
           sudo install -D -m 0755 "$qemu_aarch64" "$rootfs/usr/bin/qemu-aarch64-static"
+          sudo mount --bind "$rootfs" "$rootfs"
           sudo mount --bind /dev "$rootfs/dev"
           sudo mount -t proc proc "$rootfs/proc"
           sudo mount --bind /sys "$rootfs/sys"
@@ -118,6 +119,7 @@ jobs:
             sudo umount "$rootfs/sys" 2>/dev/null || true
             sudo umount "$rootfs/proc" 2>/dev/null || true
             sudo umount "$rootfs/dev" 2>/dev/null || true
+            sudo umount "$rootfs" 2>/dev/null || true
             sudo rm -f "$rootfs/etc/resolv.conf"
             if (( resolver_existed == 1 )); then
               sudo cp -a "$resolver_backup" "$rootfs/etc/resolv.conf"

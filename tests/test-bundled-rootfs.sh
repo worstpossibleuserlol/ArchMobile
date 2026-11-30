@@ -90,3 +90,6 @@ grep -Fq -- '--disable-sandbox' "$root/.github/workflows/android-ci.yml"
 grep -Fq 'DisableSandboxFilesystem' "$script"
 grep -Fq '/sys/kernel/security/lsm' "$script"
 grep -Fq 'Package signature verification remains enabled' "$script"
+
+grep -Fq 'sudo mount --bind "$rootfs" "$rootfs"' "$workflow"
+grep -Fq 'sudo umount "$rootfs" 2>/dev/null || true' "$workflow"
