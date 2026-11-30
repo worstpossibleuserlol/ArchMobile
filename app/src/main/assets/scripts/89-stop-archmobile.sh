@@ -50,7 +50,7 @@ if ! proot-distro kill "$session_pid" 2>&1 | tee -a "$LOG_FILE"; then
 fi
 for attempt in {1..15}; do
   if ! proot-distro ps 2>/dev/null | awk -v pid="$session_pid" -v name="$CONTAINER_NAME" \
-    'NR > 1 && $1 == pid && $2 == name { found = 1 } END { exit found }'; then
+    'NR > 1 && $1 == pid && $2 == name { found = 1 } END { exit !found }'; then
     rm -f "$PID_FILE"
     notify stopped "The ArchMobile Linux session and its tracked guest process tree were stopped."
     exit 0
