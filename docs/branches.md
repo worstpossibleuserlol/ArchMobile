@@ -18,5 +18,6 @@ The integration branches were created in layers so each subsystem could be revie
 | `integration/arch-app-store` | Curated ARM64-aware package catalogue and Pacman-backed package actions. |
 | `release/archmobile-linux-apk` | APK identity, icon, artifact packaging, and checksum workflow. |
 | `release/bundled-arch-rootfs` | Bundles the PGP-verified official Arch Linux ARM64 generic base filesystem in the APK and imports it locally on first launch. |
+| `release/archmobile-offline-suite` | Builds an offline-ready Arch ARM64 desktop, graphics, browser, media, and developer tool suite on a native ARM64 CI runner, then packages the provisioned filesystem into the APK. |
 
 The bundled-rootfs release branch is based on the current cumulative `main` branch. It retains the existing integration features rather than rebuilding the project from an older branch or replacing later runtime scripts with older versions.

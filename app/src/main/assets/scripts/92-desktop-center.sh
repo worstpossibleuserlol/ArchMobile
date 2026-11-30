@@ -9,9 +9,13 @@ install_desktop(){
   pkg install -y x11-repo
   pkg update -y
   pkg install -y termux-x11-nightly termux-api
-  proot-distro login "$NAME" -- /bin/bash -lc 'pacman -Syu --needed --noconfirm xfce4 xfce4-goodies thunar dbus xorg-xrandr xorg-setxkbmap xclip'
+  if proot-distro login "$NAME" -- /bin/bash -lc 'command -v xfce4-session >/dev/null 2>&1 && command -v thunar >/dev/null 2>&1 && command -v dbus-run-session >/dev/null 2>&1'; then
+    echo "The bundled offline XFCE desktop is already installed."
+  else
+    proot-distro login "$NAME" -- /bin/bash -lc 'pacman -Syu --needed --noconfirm xfce4 xfce4-goodies thunar dbus xorg-xrandr xorg-setxkbmap xclip'
+  fi
   /system/bin/pm path com.termux.x11 >/dev/null 2>&1 && echo "Termux:X11 app found." || echo "Install the Termux:X11 Android app from official GitHub releases."
-  echo "XFCE installed. Close the session and relaunch ArchMobile to open the desktop."
+  echo "XFCE is ready. Close the session and relaunch ArchMobile to open the desktop."
 }
 set_dpi(){
   dpi="${action#dpi-}"

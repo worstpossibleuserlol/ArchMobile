@@ -32,3 +32,18 @@ A local Gradle compile without generating the `app/src/main/assets/rootfs/` file
 ## Validation boundaries
 
 CI validates shell syntax, runtime contracts, mocked rootfs checksum/import behavior, other mocked safety tests, and Android compilation. It does not prove first-run MediaStore access, Termux shared-storage permissions, PRoot extraction, or XFCE operation on a physical phone.
+
+
+## Offline desktop and developer bundle
+
+The large APK build provisions the official Arch Linux ARM64 root filesystem on a native GitHub-hosted ARM64 runner. CI verifies the upstream tarball signature, initializes the Arch Linux ARM package keyring, installs the offline suite using the guest's native pacman, verifies expected executables, and repacks the resulting filesystem.
+
+Included offline suite:
+- XFCE desktop, Thunar, archive tools, file previews, and common XFCE utilities.
+- Firefox browser.
+- GIMP raster editor and Inkscape vector editor.
+- MPV and FFmpeg media tools.
+- base-devel, GCC, Git, CMake, Ninja, Python/pip, Node.js/npm, Go, Rust.
+- tmux, jq, ripgrep, fd, tree, rsync, htop, btop, fastfetch, fzf, bat, and nnn.
+
+CI fails the APK job unless the final APK is at least 1,000,000,000 bytes and below the 1.5 GB artifact-splitting guardrail. The filesystem remains a genuine Arch Linux ARM64 userspace; no padding files are added. Termux:X11 remains a separate Android companion app. Reserve at least 10 GB free internal storage for first import.
