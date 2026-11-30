@@ -5,6 +5,16 @@ readonly STATE_DIR="$PREFIX/var/lib/archmobile"
 readonly LOG_DIR="$PREFIX/var/log/archmobile"
 readonly LOG_FILE="$LOG_DIR/launch.log"
 mkdir -p "$STATE_DIR" "$LOG_DIR"
+rotate_log() {
+  local size
+  size="$(wc -c < "$LOG_FILE" 2>/dev/null || printf '0')"
+  if [[ "$size" =~ ^[0-9]+$ ]] && (( size > 1048576 )); then
+    mv -f "$LOG_FILE.2" "$LOG_FILE.3" 2>/dev/null || true
+    mv -f "$LOG_FILE.1" "$LOG_FILE.2" 2>/dev/null || true
+    mv -f "$LOG_FILE" "$LOG_FILE.1"
+  fi
+}
+rotate_log
 
 say() {
   printf '%s\n' "$*"
