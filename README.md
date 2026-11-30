@@ -24,7 +24,7 @@ The Android application uses the supplied Arch logo as its launcher icon and a G
 6. Launch Arch Linux. ArchMobile copies the bundled archive to Downloads, verifies its SHA-256 checksum, imports it locally into PRoot-Distro, initializes the Arch Linux ARM package-signing keys, then removes the temporary Downloads copy. No rootfs download is needed during first install.
 7. For the optional desktop, install the Termux:X11 Android companion app, then use Runtime Center → Desktop & sharing to install the Termux-side X11 bridge; XFCE and Thunar are already included in the APK.
 
-The APK contains the **full Arch Linux ARM64 base userspace plus an offline desktop, creative-app, multimedia, and developer suite**. XFCE, Firefox, GIMP, Inkscape, MPV, FFmpeg, and the native development toolchain are already installed in the guest. Termux and the Termux:X11 Android companion remain separate. Keep ArchMobile and Termux in internal storage; allow at least 10 GB of free internal space for the first import.
+The APK contains the **full Arch Linux ARM64 base userspace plus an offline desktop, creative-app, multimedia, and developer suite**. XFCE, Firefox, GIMP, Inkscape, MPV, FFmpeg, and the native development toolchain are already installed in the guest. Termux and the Termux:X11 Android companion remain separate. Keep ArchMobile and Termux in internal storage; allow at least 12 GB of free internal space for the first import.
 
 ## Arch App Store
 

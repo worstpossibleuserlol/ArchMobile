@@ -16,7 +16,7 @@ The build outputs **`ArchMobile_Linux.apk`**, a SHA-256 sidecar, and rootfs prov
 
 The Android app streams the bundled rootfs to `Downloads/ArchMobile` through MediaStore. The user must run `termux-setup-storage` in Termux and grant shared-storage access so Termux can read the staged archive. The runtime script checks the staged archive against its SHA-256 sidecar and checks gzip integrity before passing it to PRoot-Distro for local import. After the guest passes validation, the staged Downloads copy is removed. The original compressed rootfs remains embedded in the installed APK.
 
-At least 10 GB of free internal storage is required for the initial import. The bundled base OS, XFCE, browser, creative tools, media utilities, and development suite import without a second rootfs or desktop-package download. Full package upgrades and additional App Store applications still require internet access.
+At least 12 GB of free internal storage is required for the initial import. The bundled base OS, XFCE, browser, creative tools, media utilities, and development suite import without a second rootfs or desktop-package download. Full package upgrades and additional App Store applications still require internet access.
 
 ## Build locally
 
@@ -46,4 +46,4 @@ Included offline suite:
 - base-devel, GCC, Git, CMake, Ninja, Python/pip, Node.js/npm, Go, Rust.
 - tmux, jq, ripgrep, fd, tree, rsync, htop, btop, fastfetch, fzf, bat, and nnn.
 
-CI fails the APK job unless the final APK is at least 1,000,000,000 bytes and below the 1.5 GB artifact-splitting guardrail. The filesystem remains a genuine Arch Linux ARM64 userspace; no padding files are added. Termux:X11 remains a separate Android companion app. Reserve at least 10 GB free internal storage for first import.
+CI fails the APK job unless the final APK is at least 1,000,000,000 bytes and below the 2.25 GB artifact-splitting guardrail. The filesystem remains a genuine Arch Linux ARM64 userspace; no padding files are added. Termux:X11 remains a separate Android companion app. Reserve at least 12 GB free internal storage for first import.

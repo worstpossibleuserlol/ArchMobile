@@ -20,6 +20,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl gnupg gzip libarchive-tools
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          # This job only provisions Arch ARM64; remove preinstalled SDKs not used here.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/chromium /usr/local/.ghcup
+          rm -rf "$HOME/.cache"/* "$HOME/.npm" "$HOME/.nuget" 2>/dev/null || true
+          df -h /
 
       - name: Download, verify and expand the official Arch Linux ARM64 base
         shell: bash
@@ -45,16 +52,32 @@ jobs:
           }
           gpg --batch --verify "$signature" "$archive"
           gzip -t "$archive"
+          source_bytes="$(stat -c '%s' "$archive")"
+          source_sha="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+          sudo cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
 
           sudo mkdir -p "$rootfs"
           sudo bsdtar -xpf "$archive" -C "$rootfs"
-          echo "Verified upstream rootfs extracted on native ARM64: $(du -sh "$rootfs" | cut -f1)"
+          echo "Verified upstream rootfs extracted on native ARM64: $(sudo du -sh "$rootfs" | cut -f1)"
+          # The signature and source hash have been recorded; discard the 800 MiB
+          # source tarball so the package transaction has room on the hosted runner.
+          rm -f "$archive"
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          free_kb="$(df -Pk "$rootfs" | awk 'NR == 2 { print $4 }')"
+          [[ "$free_kb" =~ ^[0-9]+$ ]] && (( free_kb >= 7000000 )) || {
+            echo "At least 7 GiB of build filesystem space must remain after rootfs extraction." >&2
+            df -h "$rootfs"
+            exit 1
+          }
+          df -h "$rootfs"
 
           sudo cp -a "$rootfs/etc/resolv.conf" "$work/resolv.conf.original"
           sudo rm -f "$rootfs/etc/resolv.conf"
           sudo cp /etc/resolv.conf "$rootfs/etc/resolv.conf"
 
           cleanup_mounts() {
+            sudo umount "$rootfs/var/cache/pacman/pkg" 2>/dev/null || true
             sudo umount -R "$rootfs/dev" 2>/dev/null || true
             sudo umount "$rootfs/proc" 2>/dev/null || true
             sudo umount "$rootfs/sys" 2>/dev/null || true
@@ -62,6 +85,11 @@ jobs:
             sudo cp -a "$work/resolv.conf.original" "$rootfs/etc/resolv.conf"
           }
           trap cleanup_mounts EXIT
+          sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
+          # Pacman needs a visible cachedir mountpoint to perform its free-space
+          # check from inside chroot. A tmpfs keeps 1.2 GiB of package downloads
+          # out of the rootfs archive and off the runner's limited root disk.
+          sudo mount -t tmpfs -o size=2G,mode=1777 tmpfs "$rootfs/var/cache/pacman/pkg"
           sudo mount --rbind /dev "$rootfs/dev"
           sudo mount --make-rslave "$rootfs/dev"
           sudo mount -t proc proc "$rootfs/proc"
@@ -101,20 +129,18 @@ jobs:
           trap - EXIT
           sudo tar --numeric-owner --xattrs --acls -C "$rootfs" -cpf - . | gzip -6 \
             > app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
-          sudo cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
           (
             cd app/src/main/assets/rootfs
             sha256sum ArchLinuxARM-aarch64-latest.rootfs > manifest.sha256
           )
           sudo cp "$rootfs/usr/share/archmobile/offline-package-manifest.txt" \
             app/src/main/assets/rootfs/offline-package-manifest.txt
-          source_bytes="$(stat -c '%s' "$archive")"
           rootfs_bytes="$(stat -c '%s' app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs)"
           package_count="$(wc -l < app/src/main/assets/rootfs/offline-package-manifest.txt)"
           {
             echo "source=$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
             echo "upstream_signature_fingerprint=$actual_fingerprint"
-            echo "upstream_source_sha256=$(sha256sum "$archive" | cut -d ' ' -f 1)"
+            echo "upstream_source_sha256=$source_sha"
             echo "upstream_source_bytes=$source_bytes"
             echo "bundled_rootfs_sha256=$(cut -d ' ' -f 1 app/src/main/assets/rootfs/manifest.sha256)"
             echo "bundled_rootfs_bytes=$rootfs_bytes"
@@ -234,7 +260,7 @@ jobs:
             echo "ArchMobile APK must be at least 1 GB with the offline desktop and developer suite." >&2
             exit 1
           }
-          (( apk_bytes < 1500000000 )) || {
+          (( apk_bytes < 2250000000 )) || {
             echo "ArchMobile APK is over the 1.5 GB packaging guardrail; expand artifact parts before release." >&2
             exit 1
           }
@@ -419,6 +445,96 @@ jobs:
         with:
           name: ArchMobile_Linux_part_19
           path: ArchMobile_Linux.apk.part-19
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 20
+        if: hashFiles('ArchMobile_Linux.apk.part-20') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_20
+          path: ArchMobile_Linux.apk.part-20
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 21
+        if: hashFiles('ArchMobile_Linux.apk.part-21') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_21
+          path: ArchMobile_Linux.apk.part-21
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 22
+        if: hashFiles('ArchMobile_Linux.apk.part-22') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_22
+          path: ArchMobile_Linux.apk.part-22
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 23
+        if: hashFiles('ArchMobile_Linux.apk.part-23') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_23
+          path: ArchMobile_Linux.apk.part-23
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 24
+        if: hashFiles('ArchMobile_Linux.apk.part-24') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_24
+          path: ArchMobile_Linux.apk.part-24
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 25
+        if: hashFiles('ArchMobile_Linux.apk.part-25') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_25
+          path: ArchMobile_Linux.apk.part-25
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 26
+        if: hashFiles('ArchMobile_Linux.apk.part-26') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_26
+          path: ArchMobile_Linux.apk.part-26
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 27
+        if: hashFiles('ArchMobile_Linux.apk.part-27') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_27
+          path: ArchMobile_Linux.apk.part-27
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 28
+        if: hashFiles('ArchMobile_Linux.apk.part-28') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_28
+          path: ArchMobile_Linux.apk.part-28
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 29
+        if: hashFiles('ArchMobile_Linux.apk.part-29') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_29
+          path: ArchMobile_Linux.apk.part-29
           if-no-files-found: error
           retention-days: 14
 
