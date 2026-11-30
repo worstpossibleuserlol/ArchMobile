@@ -97,3 +97,10 @@ grep -Fq 'sudo umount "$rootfs" 2>/dev/null || true' "$workflow"
 verify_block="$(sed -n '/- name: Verify bundled rootfs build inputs/,/- name: Set up Java 17/p' "$root/.github/workflows/android-ci.yml")"
 grep -Fq 'ArchLinuxARM-aarch64-source.tar.gz.sig' <<<"$verify_block"
 ! grep -Fq 'ArchLinuxARM-aarch64-latest.tar.gz.sig' <<<"$verify_block"
+
+# Workstation payload and APK delivery contract.
+grep -Fq 'pacman -Scc --noconfirm --disable-sandbox' "$workflow"
+grep -Fq 'for binary in pacman xfce4-session thunar git python gcc cmake ninja' "$workflow"
+grep -Fq 'apk_bytes >= 4000000000' "$workflow"
+grep -Fq 'split -b 200M' "$workflow"
+grep -Fq 'part_count <= 20' "$workflow"
