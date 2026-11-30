@@ -77,7 +77,7 @@ jobs:
           }
           rootfs="$work/rootfs"
           mkdir -p "$rootfs"
-          tar -xzf "$archive" -C "$rootfs"
+          sudo tar --numeric-owner -xzf "$archive" -C "$rootfs"
           cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
 
           # Provision a useful ARM64 workstation image using QEMU user-mode chroot.
