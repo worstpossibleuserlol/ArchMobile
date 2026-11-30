@@ -121,20 +121,67 @@ jobs:
       - name: Compile debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Prepare ArchMobile APK
+      - name: Prepare and split ArchMobile APK
         run: |
+          set -Eeuo pipefail
           cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_Linux.apk
           sha256sum ArchMobile_Linux.apk | tee ArchMobile_Linux.apk.sha256
           cp app/src/main/assets/rootfs/provenance.txt ArchMobile_Linux.rootfs.txt
           stat -c 'Final APK size: %s bytes' ArchMobile_Linux.apk
           unzip -l ArchMobile_Linux.apk | grep 'rootfs/ArchLinuxARM-aarch64-latest.tar.gz'
+          split -b 300M --numeric-suffixes=0 --suffix-length=2 \
+            ArchMobile_Linux.apk ArchMobile_Linux.apk.part-
+          ls -lh ArchMobile_Linux.apk.part-*
 
-      - name: Upload ArchMobile APK
+      - name: Upload ArchMobile APK part 00
         uses: actions/upload-artifact@v4
         with:
-          name: ArchMobile_Linux
+          name: ArchMobile_Linux_part_00
+          path: ArchMobile_Linux.apk.part-00
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 01
+        if: hashFiles('ArchMobile_Linux.apk.part-01') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_01
+          path: ArchMobile_Linux.apk.part-01
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 02
+        if: hashFiles('ArchMobile_Linux.apk.part-02') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_02
+          path: ArchMobile_Linux.apk.part-02
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 03
+        if: hashFiles('ArchMobile_Linux.apk.part-03') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_03
+          path: ArchMobile_Linux.apk.part-03
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 04
+        if: hashFiles('ArchMobile_Linux.apk.part-04') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_04
+          path: ArchMobile_Linux.apk.part-04
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_metadata
           path: |
-            ArchMobile_Linux.apk
             ArchMobile_Linux.apk.sha256
             ArchMobile_Linux.rootfs.txt
           if-no-files-found: error
