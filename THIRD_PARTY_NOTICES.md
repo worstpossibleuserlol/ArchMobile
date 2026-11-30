@@ -1,14 +1,16 @@
 # Third-party notices
 
-ArchMobile does not currently vendor third-party source code. It integrates with or documents the following external projects:
+ArchMobile does not currently vendor upstream application source or prebuilt upstream binaries. It uses these projects as external applications, package dependencies, OCI images, or runtime source inputs:
 
-- PRoot-Distro — GPL-3.0-only — https://github.com/termux/proot-distro
-- Termux app — GPLv3-only — https://github.com/termux/termux-app
-- Termux:X11 — GPL-3.0 — https://github.com/termux/termux-x11
-- Box64 — MIT — https://github.com/ptitSeb/box64 (optional research candidate; not bundled)
-- QEMU — see per-component licensing in https://github.com/qemu/qemu (optional research candidate; not bundled)
-- Box64Droid — GPL-3.0 — https://github.com/Ilya114/Box64Droid (legacy reference only; not bundled)
-- Termux:API — license to be confirmed before adoption — https://github.com/termux/termux-api (optional future integration; not bundled)
-- Termux:Widget — license to be confirmed before adoption — https://github.com/termux/termux-widget (optional reference; not bundled)
+- [PRoot-Distro](https://github.com/termux/proot-distro) — GPL-3.0-only — rootless container management, installed from Termux packages.
+- [Termux app](https://github.com/termux/termux-app) — GPLv3-only — external Android command host through RUN_COMMAND.
+- [Termux:X11](https://github.com/termux/termux-x11) — GPL-3.0 — optional external Android X server app and Termux companion package.
+- [Termux packages](https://github.com/termux/termux-packages) — package recipes are individually licensed; the QEMU user-mode package recipe was inspected as GPL-2.0.
+- [QEMU](https://github.com/qemu/qemu) — multi-component licensing; supplied to ArchMobile through Termux's qemu-user-x86-64 package, not vendored here.
+- [Arch Linux OCI image build scripts](https://github.com/archlinux/archlinux-docker) — GPL-3.0 — the optional x86_64 archlinux:base image is pulled from the official Docker Hub image, not rehosted by ArchMobile. The image contains separately licensed Arch packages; their notices are included inside the image.
+- [Box64](https://github.com/ptitSeb/box64) — MIT — source fetched at pinned commit 691a8304aeee112e3038828939a55b8af534073b by the optional guest-side build script; the source is not copied into this repository.
+- [Termux:Boot](https://github.com/termux/termux-boot) — GPL-3.0 — evaluated only; not a runtime dependency.
 
-The Android app calls the documented Termux RUN_COMMAND interface; it does not embed or modify Termux application code. See [upstream integration register](docs/upstream-integrations.md) for inspected revisions and integration details.
+The Android controller uses Termux's documented RUN_COMMAND interface and does not embed or modify Termux application code. Preserve corresponding upstream notices if a future revision vendors source or ships upstream binaries.
+
+The ArchMobile repository does not yet declare a project-wide license. Its owner should choose one before accepting outside contributions or distributing ArchMobile's own source under a stated license.

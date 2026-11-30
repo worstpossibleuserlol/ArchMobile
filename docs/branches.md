@@ -1,6 +1,6 @@
 # Integration branches
 
-The integration work is staged so each subsystem can be reviewed independently. The launch-flow and compatibility branches build on the original runtime and desktop work; none is merged into main.
+The integration work is staged so each subsystem can be reviewed independently. The compatibility branches build on the original runtime, desktop, and launch-flow work; none is merged into main.
 
 | Branch | Scope |
 |---|---|
