@@ -86,7 +86,10 @@ jobs:
           sudo apt-get install -y qemu-user-hwe qemu-user-binfmt-hwe binfmt-support
           sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
           sudo update-binfmts --enable qemu-aarch64
-          qemu_aarch64="$(find /usr/bin /usr/libexec -type f \\( -name qemu-aarch64-static -o -name qemu-aarch64 \\) -perm /111 -print -quit)"
+          qemu_aarch64="$(find /usr/bin /usr/libexec -type f -name qemu-aarch64-static -perm /111 -print -quit)"
+          if [[ -z "$qemu_aarch64" ]]; then
+            qemu_aarch64="$(find /usr/bin /usr/libexec -type f -name qemu-aarch64 -perm /111 -print -quit)"
+          fi
           [[ -n "$qemu_aarch64" ]] || { echo "QEMU AArch64 static binary was not installed." >&2; exit 1; }
           if ldd "$qemu_aarch64" 2>&1 | grep -q 'not a dynamic executable'; then
             echo "QEMU AArch64 static binary verified: $qemu_aarch64"
