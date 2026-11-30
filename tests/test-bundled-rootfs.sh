@@ -82,3 +82,11 @@ grep -Fq 'firefox libreoffice-fresh' "$workflow"
 grep -Fq 'apk_bytes < 1000000000' "$workflow"
 grep -Fq 'bundled-package-count' "$workflow"
 echo "Full workstation bundle build-contract tests passed."
+
+# The build must work around Landlock being unavailable in the CI chroot,
+# while the installed guest only disables the filesystem sandbox on kernels
+# that do not expose Landlock. Pacman signature checking is left unchanged.
+grep -Fq -- '--disable-sandbox' "$root/.github/workflows/android-ci.yml"
+grep -Fq 'DisableSandboxFilesystem' "$script"
+grep -Fq '/sys/kernel/security/lsm' "$script"
+grep -Fq 'Package signature verification remains enabled' "$script"
