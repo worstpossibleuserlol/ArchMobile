@@ -16,7 +16,7 @@ The build outputs **`ArchMobile_Linux.apk`**, a SHA-256 sidecar, and rootfs prov
 
 The Android app streams the bundled rootfs to `Downloads/ArchMobile` through MediaStore. The user must run `termux-setup-storage` in Termux and grant shared-storage access so Termux can read the staged archive. The runtime script checks the staged archive against its SHA-256 sidecar and checks gzip integrity before passing it to PRoot-Distro for local import. After the guest passes validation, the staged Downloads copy is removed. The original compressed rootfs remains embedded in the installed APK.
 
-At least 6 GB of free internal storage is required for the initial import and keyring setup. The base OS import and initial keyring setup do not require a network rootfs download. Full package upgrades, XFCE, and optional applications still require internet access.
+At least 12 GB of free internal storage is required for the initial import. The bundled base OS, XFCE, browser, creative tools, media utilities, and development suite import without a second rootfs or desktop-package download. Full package upgrades and additional App Store applications still require internet access.
 
 ## Build locally
 
@@ -32,3 +32,18 @@ A local Gradle compile without generating the `app/src/main/assets/rootfs/` file
 ## Validation boundaries
 
 CI validates shell syntax, runtime contracts, mocked rootfs checksum/import behavior, other mocked safety tests, and Android compilation. It does not prove first-run MediaStore access, Termux shared-storage permissions, PRoot extraction, or XFCE operation on a physical phone.
+
+
+## Offline desktop and developer bundle
+
+The large APK build provisions the official Arch Linux ARM64 root filesystem on a native GitHub-hosted ARM64 runner. CI verifies the upstream tarball signature, initializes the Arch Linux ARM package keyring, installs the offline suite using the guest's native pacman, verifies expected executables, and repacks the resulting filesystem.
+
+Included offline suite:
+- XFCE desktop, Thunar, archive tools, file previews, and common XFCE utilities.
+- Firefox browser.
+- GIMP raster editor and Inkscape vector editor.
+- MPV and FFmpeg media tools.
+- base-devel, GCC, Git, CMake, Ninja, Python/pip, Node.js/npm, Go, Rust.
+- tmux, jq, ripgrep, fd, tree, rsync, htop, btop, fastfetch, fzf, bat, and nnn.
+
+CI fails the APK job unless the final APK is at least 1,000,000,000 bytes and below the 2.25 GB artifact-splitting guardrail. The filesystem remains a genuine Arch Linux ARM64 userspace; no padding files are added. Termux:X11 remains a separate Android companion app. Reserve at least 12 GB free internal storage for first import.

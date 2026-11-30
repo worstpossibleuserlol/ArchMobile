@@ -2,14 +2,176 @@ name: ArchMobile CI
 
 on:
   push:
-    branches: ["main", "integration/**"]
+    branches: ["main", "integration/**", "release/**"]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
+  bundle-rootfs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install rootfs build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl gnupg gzip libarchive-tools
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          # This job only provisions Arch ARM64; remove preinstalled SDKs not used here.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/chromium /usr/local/.ghcup
+          rm -rf "$HOME/.cache"/* "$HOME/.npm" "$HOME/.nuget" 2>/dev/null || true
+          df -h /
+
+      - name: Download, verify and expand the official Arch Linux ARM64 base
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          work="$RUNNER_TEMP/archmobile-rootfs"
+          rootfs="$work/root"
+          mkdir -p "$work" app/src/main/assets/rootfs
+          archive="$work/ArchLinuxARM-aarch64-source.tar.gz"
+          signature="$archive.sig"
+          base_url="https://mirror.ufscar.br/archlinux-arm/os"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
+            --output "$archive" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
+            --output "$signature" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz.sig"
+
+          signing_key="68B3537F39A313B3E574D06777193F152BDBE6A6"
+          gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "$signing_key"
+          actual_fingerprint="$(gpg --batch --with-colons --fingerprint "$signing_key" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          [[ "$actual_fingerprint" == "$signing_key" ]] || {
+            echo "Arch Linux ARM signing-key fingerprint mismatch." >&2
+            exit 1
+          }
+          gpg --batch --verify "$signature" "$archive"
+          gzip -t "$archive"
+          source_bytes="$(stat -c '%s' "$archive")"
+          source_sha="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+          sudo cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
+
+          sudo mkdir -p "$rootfs"
+          sudo bsdtar -xpf "$archive" -C "$rootfs"
+          echo "Verified upstream rootfs extracted on native ARM64: $(sudo du -sh "$rootfs" | cut -f1)"
+          # The signature and source hash have been recorded; discard the 800 MiB
+          # source tarball so the package transaction has room on the hosted runner.
+          rm -f "$archive"
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          free_kb="$(df -Pk "$rootfs" | awk 'NR == 2 { print $4 }')"
+          [[ "$free_kb" =~ ^[0-9]+$ ]] && (( free_kb >= 7000000 )) || {
+            echo "At least 7 GiB of build filesystem space must remain after rootfs extraction." >&2
+            df -h "$rootfs"
+            exit 1
+          }
+          df -h "$rootfs"
+
+          sudo cp -a "$rootfs/etc/resolv.conf" "$work/resolv.conf.original"
+          sudo rm -f "$rootfs/etc/resolv.conf"
+          sudo cp /etc/resolv.conf "$rootfs/etc/resolv.conf"
+
+          cleanup_mounts() {
+            sudo umount "$rootfs/var/cache/pacman/pkg" 2>/dev/null || true
+            sudo umount -R "$rootfs/dev" 2>/dev/null || true
+            sudo umount "$rootfs/proc" 2>/dev/null || true
+            sudo umount "$rootfs/sys" 2>/dev/null || true
+            sudo rm -f "$rootfs/etc/resolv.conf"
+            sudo cp -a "$work/resolv.conf.original" "$rootfs/etc/resolv.conf"
+          }
+          trap cleanup_mounts EXIT
+          sudo mkdir -p "$rootfs/var/cache/pacman/pkg"
+          # Pacman needs a visible cachedir mountpoint to perform its free-space
+          # check from inside chroot. A tmpfs keeps 1.2 GiB of package downloads
+          # out of the rootfs archive and off the runner's limited root disk.
+          sudo mount -t tmpfs -o size=2G,mode=1777 tmpfs "$rootfs/var/cache/pacman/pkg"
+          sudo mount --rbind /dev "$rootfs/dev"
+          sudo mount --make-rslave "$rootfs/dev"
+          sudo mount -t proc proc "$rootfs/proc"
+          sudo mount --bind /sys "$rootfs/sys"
+
+          # Pacman's CheckSpace probes /proc/self/mountinfo for the guest's /
+          # mount. A chroot on a hosted runner cannot map that namespace to the
+          # host overlay root, so preserve the original config and disable only
+          # this build-time probe. The host df guard above checks real free space.
+          sudo cp -a "$rootfs/etc/pacman.conf" "$work/pacman.conf.original"
+          sudo sed -i '/CheckSpace/d' "$rootfs/etc/pacman.conf"
+
+          sudo chroot "$rootfs" /bin/bash -c '
+            set -Eeuo pipefail
+            export HOME=/root
+            pacman-key --init
+            pacman-key --populate archlinuxarm
+            pacman -Syu --needed --noconfirm --disable-download-timeout \
+              base-devel git cmake ninja python python-pip nodejs npm rust go \
+              xfce4 xfce4-goodies dbus thunar thunar-archive-plugin thunar-media-tags-plugin \
+              gvfs file-roller mousepad ristretto parole xfce4-terminal \
+              xorg-xrandr xorg-setxkbmap xclip \
+              firefox gimp inkscape ffmpeg mpv \
+              noto-fonts ttf-dejavu ttf-liberation \
+              jq ripgrep fd tree rsync tmux htop btop fastfetch fzf bat nnn \
+              bash-completion man-db man-pages unzip zip openssh
+            for executable in xfce4-session thunar firefox gimp inkscape mpv gcc git cmake ninja python node npm go rustc; do
+              command -v "$executable" >/dev/null 2>&1 || {
+                echo "Required offline executable is missing: $executable" >&2
+                exit 1
+              }
+            done
+            install -d -m 0755 /var/lib/archmobile /usr/share/archmobile
+            pacman -Q > /usr/share/archmobile/offline-package-manifest.txt
+            printf "%s\n" "ArchMobile offline desktop and developer suite" \
+              "XFCE, Thunar, Firefox, GIMP, Inkscape, MPV, FFmpeg" \
+              "base-devel, Git, CMake, Ninja, Python, Node.js, Go, Rust" \
+              > /etc/archmobile-offline-suite
+            rm -f /var/lib/pacman/db.lck
+            find /var/cache/pacman/pkg -mindepth 1 -maxdepth 1 -type f -delete 2>/dev/null || true
+          '
+
+          if [[ -f "$work/pacman.conf.original" ]]; then
+            sudo cp -a "$work/pacman.conf.original" "$rootfs/etc/pacman.conf"
+          fi
+          cleanup_mounts
+          trap - EXIT
+          sudo tar --numeric-owner --xattrs --acls -C "$rootfs" -cpf - . | gzip -6 \
+            > app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+          (
+            cd app/src/main/assets/rootfs
+            sha256sum ArchLinuxARM-aarch64-latest.rootfs > manifest.sha256
+          )
+          sudo cp "$rootfs/usr/share/archmobile/offline-package-manifest.txt" \
+            app/src/main/assets/rootfs/offline-package-manifest.txt
+          rootfs_bytes="$(stat -c '%s' app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs)"
+          package_count="$(wc -l < app/src/main/assets/rootfs/offline-package-manifest.txt)"
+          {
+            echo "source=$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
+            echo "upstream_signature_fingerprint=$actual_fingerprint"
+            echo "upstream_source_sha256=$source_sha"
+            echo "upstream_source_bytes=$source_bytes"
+            echo "bundled_rootfs_sha256=$(cut -d ' ' -f 1 app/src/main/assets/rootfs/manifest.sha256)"
+            echo "bundled_rootfs_bytes=$rootfs_bytes"
+            echo "installed_package_count=$package_count"
+            echo "build_architecture=aarch64"
+            echo "bundle_profile=offline-desktop-development"
+          } > app/src/main/assets/rootfs/provenance.txt
+          test "$rootfs_bytes" -gt 1000000000
+          gzip -t app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+          cat app/src/main/assets/rootfs/provenance.txt
+
+      - name: Upload fully provisioned Arch Linux ARM64 rootfs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Offline_Rootfs
+          path: app/src/main/assets/rootfs/
+          if-no-files-found: error
+          retention-days: 14
+
   verify:
+    needs: bundle-rootfs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -43,61 +205,35 @@ jobs:
       - name: Test bundled Arch Linux rootfs import and integrity
         run: bash tests/test-bundled-rootfs.sh
 
-      - name: Download and verify official Arch Linux ARM64 root filesystem
-        shell: bash
+      - name: Test offline desktop and developer suite contracts
+        run: bash tests/test-offline-suite.sh
+
+      - name: Download fully provisioned Arch Linux ARM64 rootfs
+        uses: actions/download-artifact@v4
+        with:
+          name: ArchMobile_Offline_Rootfs
+          path: app/src/main/assets/rootfs/
+
+      - name: Verify offline rootfs archive, installed suite and checksum
         run: |
           set -Eeuo pipefail
-          sudo apt-get update
-          sudo apt-get install -y curl gnupg gzip
-          work="$RUNNER_TEMP/archmobile-rootfs"
-          mkdir -p "$work" app/src/main/assets/rootfs
-          archive="$work/ArchLinuxARM-aarch64-latest.tar.gz"
-          signature="$work/ArchLinuxARM-aarch64-latest.tar.gz.sig"
-          base_url="https://mirror.ufscar.br/archlinux-arm/os"
-          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
-            --output "$archive" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
-          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
-            --output "$signature" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz.sig"
-
-          signing_key="68B3537F39A313B3E574D06777193F152BDBE6A6"
-          gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "$signing_key"
-          actual_fingerprint="$(gpg --batch --with-colons --fingerprint "$signing_key" | awk -F: '$1 == "fpr" { print $10; exit }')"
-          [[ "$actual_fingerprint" == "$signing_key" ]] || {
-            echo "Arch Linux ARM signing-key fingerprint mismatch." >&2
-            exit 1
-          }
-          gpg --batch --verify "$signature" "$archive"
-          gzip -t "$archive"
-
-          archive_bytes="$(stat -c '%s' "$archive")"
-          max_archive_bytes=1500000000
-          (( archive_bytes > 0 && archive_bytes < max_archive_bytes )) || {
-            echo "The official rootfs archive is empty or exceeds the 1.5 GB APK payload safety limit." >&2
-            exit 1
-          }
-          cp "$archive" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
-          cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.tar.gz.sig
-          (
-            cd app/src/main/assets/rootfs
-            sha256sum ArchLinuxARM-aarch64-latest.rootfs > manifest.sha256
-          )
-          {
-            echo "source=$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
-            echo "signature_fingerprint=$actual_fingerprint"
-            echo "archive_bytes=$archive_bytes"
-            echo "sha256=$(cut -d ' ' -f 1 app/src/main/assets/rootfs/manifest.sha256)"
-          } > app/src/main/assets/rootfs/provenance.txt
-          echo "Bundled official Arch Linux ARM64 base rootfs: $archive_bytes bytes"
-          cat app/src/main/assets/rootfs/manifest.sha256
-
-      - name: Verify bundled rootfs build inputs
-        run: |
-          test -s app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
-          test -s app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.tar.gz.sig
-          test -s app/src/main/assets/rootfs/manifest.sha256
-          test -s app/src/main/assets/rootfs/provenance.txt
-          (cd app/src/main/assets/rootfs && sha256sum -c manifest.sha256)
-          gzip -t app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+          cd app/src/main/assets/rootfs
+          test -s ArchLinuxARM-aarch64-latest.rootfs
+          test -s ArchLinuxARM-aarch64-source.tar.gz.sig
+          test -s manifest.sha256
+          test -s provenance.txt
+          test -s offline-package-manifest.txt
+          sha256sum -c manifest.sha256
+          gzip -t ArchLinuxARM-aarch64-latest.rootfs
+          for package in xfce4-session thunar firefox gimp inkscape mpv gcc git cmake ninja python nodejs npm go rust; do
+            grep -Eq "^${package} " offline-package-manifest.txt || {
+              echo "Expected offline package is missing from the rootfs: $package" >&2
+              exit 1
+            }
+          done
+          rootfs_bytes="$(stat -c '%s' ArchLinuxARM-aarch64-latest.rootfs)"
+          test "$rootfs_bytes" -gt 1000000000
+          echo "Verified provisioned rootfs: $rootfs_bytes bytes"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -127,7 +263,17 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_Linux.apk
           sha256sum ArchMobile_Linux.apk | tee ArchMobile_Linux.apk.sha256
           cp app/src/main/assets/rootfs/provenance.txt ArchMobile_Linux.rootfs.txt
-          stat -c 'Final APK size: %s bytes' ArchMobile_Linux.apk
+          cp app/src/main/assets/rootfs/offline-package-manifest.txt ArchMobile_Linux.packages.txt
+          apk_bytes="$(stat -c '%s' ArchMobile_Linux.apk)"
+          echo "Final APK size: $apk_bytes bytes"
+          (( apk_bytes >= 1000000000 )) || {
+            echo "ArchMobile APK must be at least 1 GB with the offline desktop and developer suite." >&2
+            exit 1
+          }
+          (( apk_bytes < 2250000000 )) || {
+            echo "ArchMobile APK is over the 2.25 GB packaging guardrail; expand artifact parts before release." >&2
+            exit 1
+          }
           unzip -l ArchMobile_Linux.apk | grep 'assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs'
           split -b 75M --numeric-suffixes=0 --suffix-length=2 \
             ArchMobile_Linux.apk ArchMobile_Linux.apk.part-
@@ -312,6 +458,96 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload ArchMobile APK part 20
+        if: hashFiles('ArchMobile_Linux.apk.part-20') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_20
+          path: ArchMobile_Linux.apk.part-20
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 21
+        if: hashFiles('ArchMobile_Linux.apk.part-21') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_21
+          path: ArchMobile_Linux.apk.part-21
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 22
+        if: hashFiles('ArchMobile_Linux.apk.part-22') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_22
+          path: ArchMobile_Linux.apk.part-22
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 23
+        if: hashFiles('ArchMobile_Linux.apk.part-23') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_23
+          path: ArchMobile_Linux.apk.part-23
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 24
+        if: hashFiles('ArchMobile_Linux.apk.part-24') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_24
+          path: ArchMobile_Linux.apk.part-24
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 25
+        if: hashFiles('ArchMobile_Linux.apk.part-25') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_25
+          path: ArchMobile_Linux.apk.part-25
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 26
+        if: hashFiles('ArchMobile_Linux.apk.part-26') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_26
+          path: ArchMobile_Linux.apk.part-26
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 27
+        if: hashFiles('ArchMobile_Linux.apk.part-27') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_27
+          path: ArchMobile_Linux.apk.part-27
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 28
+        if: hashFiles('ArchMobile_Linux.apk.part-28') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_28
+          path: ArchMobile_Linux.apk.part-28
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ArchMobile APK part 29
+        if: hashFiles('ArchMobile_Linux.apk.part-29') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux_part_29
+          path: ArchMobile_Linux.apk.part-29
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload ArchMobile APK metadata
         uses: actions/upload-artifact@v4
         with:
@@ -319,5 +555,184 @@ jobs:
           path: |
             ArchMobile_Linux.apk.sha256
             ArchMobile_Linux.rootfs.txt
+            ArchMobile_Linux.packages.txt
           if-no-files-found: error
           retention-days: 14
+ "$rootfs/etc/pacman.conf"; then
+            sudo cp -a "$rootfs/etc/pacman.conf" "$work/pacman.conf.original"
+            sudo sed -i '/^[[:space:]]*CheckSpace[[:space:]]*$/d' "$rootfs/etc/pacman.conf"
+          fi
+
+          sudo chroot "$rootfs" /bin/bash -c '
+            set -Eeuo pipefail
+            export HOME=/root
+            pacman-key --init
+            pacman-key --populate archlinuxarm
+            pacman -Syu --needed --noconfirm --disable-download-timeout \
+              base-devel git cmake ninja python python-pip nodejs npm rust go \
+              xfce4 xfce4-goodies dbus thunar thunar-archive-plugin thunar-media-tags-plugin \
+              gvfs file-roller mousepad ristretto parole xfce4-terminal \
+              xorg-xrandr xorg-setxkbmap xclip \
+              firefox gimp inkscape ffmpeg mpv \
+              noto-fonts ttf-dejavu ttf-liberation \
+              jq ripgrep fd tree rsync tmux htop btop fastfetch fzf bat nnn \
+              bash-completion man-db man-pages unzip zip openssh
+            for executable in xfce4-session thunar firefox gimp inkscape mpv gcc git cmake ninja python node npm go rustc; do
+              command -v "$executable" >/dev/null 2>&1 || {
+                echo "Required offline executable is missing: $executable" >&2
+                exit 1
+              }
+            done
+            install -d -m 0755 /var/lib/archmobile /usr/share/archmobile
+            pacman -Q > /usr/share/archmobile/offline-package-manifest.txt
+            printf "%s\n" "ArchMobile offline desktop and developer suite" \
+              "XFCE, Thunar, Firefox, GIMP, Inkscape, MPV, FFmpeg" \
+              "base-devel, Git, CMake, Ninja, Python, Node.js, Go, Rust" \
+              > /etc/archmobile-offline-suite
+            rm -f /var/lib/pacman/db.lck
+            find /var/cache/pacman/pkg -mindepth 1 -maxdepth 1 -type f -delete 2>/dev/null || true
+          '
+
+          cleanup_mounts
+          trap - EXIT
+          sudo tar --numeric-owner --xattrs --acls -C "$rootfs" -cpf - . | gzip -6 \
+            > app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+          (
+            cd app/src/main/assets/rootfs
+            sha256sum ArchLinuxARM-aarch64-latest.rootfs > manifest.sha256
+          )
+          sudo cp "$rootfs/usr/share/archmobile/offline-package-manifest.txt" \
+            app/src/main/assets/rootfs/offline-package-manifest.txt
+          rootfs_bytes="$(stat -c '%s' app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs)"
+          package_count="$(wc -l < app/src/main/assets/rootfs/offline-package-manifest.txt)"
+          {
+            echo "source=$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
+            echo "upstream_signature_fingerprint=$actual_fingerprint"
+            echo "upstream_source_sha256=$source_sha"
+            echo "upstream_source_bytes=$source_bytes"
+            echo "bundled_rootfs_sha256=$(cut -d ' ' -f 1 app/src/main/assets/rootfs/manifest.sha256)"
+            echo "bundled_rootfs_bytes=$rootfs_bytes"
+            echo "installed_package_count=$package_count"
+            echo "build_architecture=aarch64"
+            echo "bundle_profile=offline-desktop-development"
+          } > app/src/main/assets/rootfs/provenance.txt
+          test "$rootfs_bytes" -gt 1000000000
+          gzip -t app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
+          cat app/src/main/assets/rootfs/provenance.txt
+
+      - name: Upload fully provisioned Arch Linux ARM64 rootfs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Offline_Rootfs
+          path: app/src/main/assets/rootfs/
+          if-no-files-found: error
+          retention-days: 14
+
+  verify:
+    needs: bundle-rootfs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check shell script syntax
+        run: |
+          find app/src/main/assets/scripts -name '*.sh' -print0 | xargs -0 -n1 bash -n
+
+      - name: Check runtime integration contracts
+        run: bash tests/check-runtime-contracts.sh
+
+      - name: Test safe session shutdown
+        run: bash tests/test-session-manager.sh
+
+      - name: Test Runtime Center backup and cleanup safety
+        run: bash tests/test-runtime-center.sh
+
+      - name: Test Runtime Recovery and Repair safety
+        run: bash tests/test-runtime-recovery.sh
+
+      - name: Test Workspace Checkpoint integration
+        run: bash tests/test-workspace-checkpoints.sh
+
+      - name: Test Project Vault encrypted snapshot and restore safety
+        run: bash tests/test-project-vault.sh
+
+      - name: Test Arch App Store package filtering and transaction safety
+        run: bash tests/test-arch-app-store.sh
+
+      - name: Test bundled Arch Linux rootfs import and integrity
+        run: bash tests/test-bundled-rootfs.sh
+
+      - name: Test offline desktop and developer suite contracts
+        run: bash tests/test-offline-suite.sh
+
+      - name: Download fully provisioned Arch Linux ARM64 rootfs
+        uses: actions/download-artifact@v4
+        with:
+          name: ArchMobile_Offline_Rootfs
+          path: app/src/main/assets/rootfs/
+
+      - name: Verify offline rootfs archive, installed suite and checksum
+        run: |
+          set -Eeuo pipefail
+          cd app/src/main/assets/rootfs
+          test -s ArchLinuxARM-aarch64-latest.rootfs
+          test -s ArchLinuxARM-aarch64-source.tar.gz.sig
+          test -s manifest.sha256
+          test -s provenance.txt
+          test -s offline-package-manifest.txt
+          sha256sum -c manifest.sha256
+          gzip -t ArchLinuxARM-aarch64-latest.rootfs
+          for package in xfce4-session thunar firefox gimp inkscape mpv gcc git cmake ninja python nodejs npm go rust; do
+            grep -Eq "^${package} " offline-package-manifest.txt || {
+              echo "Expected offline package is missing from the rootfs: $package" >&2
+              exit 1
+            }
+          done
+          rootfs_bytes="$(stat -c '%s' ArchLinuxARM-aarch64-latest.rootfs)"
+          test "$rootfs_bytes" -gt 1000000000
+          echo "Verified provisioned rootfs: $rootfs_bytes bytes"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Compile debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Prepare and split ArchMobile APK
+        run: |
+          set -Eeuo pipefail
+          cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_Linux.apk
+          sha256sum ArchMobile_Linux.apk | tee ArchMobile_Linux.apk.sha256
+          cp app/src/main/assets/rootfs/provenance.txt ArchMobile_Linux.rootfs.txt
+          cp app/src/main/assets/rootfs/offline-package-manifest.txt ArchMobile_Linux.packages.txt
+          apk_bytes="$(stat -c '%s' ArchMobile_Linux.apk)"
+          echo "Final APK size: $apk_bytes bytes"
+          (( apk_bytes >= 1000000000 )) || {
+            echo "ArchMobile APK must be at least 1 GB with the offline desktop and developer suite." >&2
+            exit 1
+          }
+          (( apk_bytes < 2250000000 )) || {
+            echo "ArchMobile APK is over the 1.5 GB packaging guardrail; expand artifact parts before release." >&2
+            exit 1
+          }
+          unzip -l ArchMobile_Linux.apk | grep 'assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs'
+          split -b 75M --numeric-suffixes=0 --suffix-length=2 \
+            ArchMobile_Linux.apk ArchMobile_Linux.apk.part-
+          ls -lh ArchMobile_Linux.apk.part-*

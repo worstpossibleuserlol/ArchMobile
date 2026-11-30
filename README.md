@@ -7,8 +7,8 @@ The Android application uses the supplied Arch logo as its launcher icon and a G
 ## What is included
 
 - **Arch Linux ARM64** — the primary Linux environment, bundled in the APK from the official Arch Linux ARM generic AArch64 root filesystem and imported locally on first launch.
-- **Terminal and desktop** — terminal-first operation, with optional XFCE + Thunar through Termux:X11.
-- **Arch App Store** — curated categories, live configured-repository search, installed-app browser, architecture checks, and Pacman-backed install/remove actions.
+- **Offline desktop and applications** — XFCE + Thunar, Firefox, GIMP, Inkscape, MPV and FFmpeg are preinstalled in the bundled Arch rootfs; Termux:X11 is the optional display companion.
+- **Offline developer toolkit** — base-devel (GCC/make), Git, CMake, Ninja, Python/pip, Node.js/npm, Go, Rust, plus tmux and command-line utilities. **Arch App Store** adds live repository search and Pacman-backed install/remove actions.
 - **Runtime Center** — runtime status, integrity checks, updates, recovery, safe cleanup, and full rootfs backup/restore/export.
 - **Workspace Checkpoints** — tmux-based terminal workspace saves and restores with periodic checkpoints.
 - **Project Vault** — encrypted, deduplicated project-folder snapshots using Restic, with restores staged separately from working files.
@@ -16,15 +16,15 @@ The Android application uses the supplied Arch logo as its launcher icon and a G
 
 ## Install and first launch
 
-1. Install the **ArchMobile_Linux.apk**. It contains the official Arch Linux ARM64 generic base root filesystem as a bundled, signature-verified asset.
+1. Install **ArchMobile_Linux.apk**. It bundles an expanded Arch Linux ARM64 userspace built from the official generic base image and official signature-verified Arch ARM packages.
 2. Install and open the official Termux app once.
 3. In Termux, run `termux-setup-storage` and grant shared-storage access. ArchMobile stages the bundled archive in `Downloads/ArchMobile` so Termux can read it.
 4. In Termux, configure `allow-external-apps=true` in `~/.termux/termux.properties`, then restart Termux.
 5. Open ArchMobile and grant its explicit **Run commands in Termux** permission.
 6. Launch Arch Linux. ArchMobile copies the bundled archive to Downloads, verifies its SHA-256 checksum, imports it locally into PRoot-Distro, initializes the Arch Linux ARM package-signing keys, then removes the temporary Downloads copy. No rootfs download is needed during first install.
-7. For the optional desktop, install the Termux:X11 Android companion app, then use Runtime Center → Desktop & sharing to install the XFCE and Termux-side packages.
+7. For the optional desktop, install the Termux:X11 Android companion app, then use Runtime Center → Desktop & sharing to install the Termux-side X11 bridge; XFCE and Thunar are already included in the APK.
 
-The APK now contains the **complete official Arch Linux ARM64 base userspace archive**. Termux remains a separate Android app. XFCE, App Store applications, the optional x86_64 guest, and Box64 are additional components installed after the base OS. Keep ArchMobile and Termux in internal storage; allow at least 6 GB of free internal space for first import.
+The APK contains the **full Arch Linux ARM64 base userspace plus an offline desktop, creative-app, multimedia, and developer suite**. XFCE, Firefox, GIMP, Inkscape, MPV, FFmpeg, and the native development toolchain are already installed in the guest. Termux and the Termux:X11 Android companion remain separate. Keep ArchMobile and Termux in internal storage; allow at least 12 GB of free internal space for the first import.
 
 ## Arch App Store
 
@@ -62,7 +62,7 @@ Workspace Checkpoints preserve supported terminal workspace state, not arbitrary
 
 ## Building
 
-GitHub Actions runs shell syntax, runtime-contract, mocked safety tests, and an Android debug APK build. Successful builds upload an installable artifact named **`ArchMobile_Linux.apk`**. The APK is a debug-signed CI build and contains the verified Arch Linux ARM64 base root filesystem. The archive is split into 75 MiB CI artifacts because of the large package size; rebuild it from the numbered parts before installing.
+GitHub Actions runs shell syntax, runtime-contract, mocked safety tests, and an Android debug APK build. Successful builds upload an installable artifact named **`ArchMobile_Linux.apk`**. The APK is a debug-signed CI build and contains the provisioned Arch Linux ARM64 userspace, including the offline desktop and development suite. The archive is split into 75 MiB CI artifacts because of the large package size; rebuild it from the numbered parts before installing.
 
 To build locally with Java 17, Android SDK platform 36/build-tools 36.0.0, and Gradle 9.6.0:
 

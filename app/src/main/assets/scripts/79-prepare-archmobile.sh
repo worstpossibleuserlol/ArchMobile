@@ -81,8 +81,8 @@ if [[ "$container_present" -eq 0 ]]; then
   fi
   if ! gzip -t "$ROOTFS_ARCHIVE"; then fail "The bundled Arch Linux archive is not a valid gzip file."; fi
   free_kb="$(df -Pk "$PREFIX" | awk 'NR == 2 { print $4 }')"
-  if [[ ! "$free_kb" =~ ^[0-9]+$ ]] || (( free_kb < 6000000 )); then
-    fail "At least 6 GB of free internal storage is required to import and initialize Arch Linux safely."
+  if [[ ! "$free_kb" =~ ^[0-9]+$ ]] || (( free_kb < 12000000 )); then
+    fail "At least 12 GB of free internal storage is required to import the bundled Arch Linux desktop and developer suite safely."
   fi
   notify installing "Importing the complete bundled Arch Linux ARM64 base filesystem into PRoot-Distro."
   proot-distro install --name "$CONTAINER_NAME" --architecture aarch64 "$ROOTFS_ARCHIVE" 2>&1 | tee -a "$LOG_FILE"
