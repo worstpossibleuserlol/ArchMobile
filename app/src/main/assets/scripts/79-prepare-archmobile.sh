@@ -103,6 +103,26 @@ if [[ ! -f /var/lib/archmobile/.initialized ]]; then
   mv /var/lib/archmobile/.initialized.tmp /var/lib/archmobile/.initialized
 fi
 ' 2>&1 | tee -a "$LOG_FILE"
+notify checking-kernel "Checking whether the Android kernel provides Landlock for pacman downloads."
+landlock_status="$(proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
+if [[ -r /sys/kernel/security/lsm ]] && grep -qw landlock /sys/kernel/security/lsm; then
+  printf yes
+else
+  printf no
+fi
+' 2>>"$LOG_FILE" || printf no)"
+if [[ "$landlock_status" != "yes" ]]; then
+  proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
+set -Eeuo pipefail
+if ! grep -Eq "^[[:space:]]*DisableSandboxFilesystem([[:space:]]*(#.*)?)?$" /etc/pacman.conf; then
+  sed -i "/^\\[options\\]/a DisableSandboxFilesystem" /etc/pacman.conf
+fi
+' 2>&1 | tee -a "$LOG_FILE"
+  log_event "Landlock is unavailable to the Arch guest; disabled only pacman's download filesystem sandbox. Package signature verification remains enabled."
+else
+  log_event "The Android kernel exposes Landlock; pacman's download filesystem sandbox remains enabled."
+fi
+
 notify validating "Verifying the imported Arch Linux ARM64 userspace."
 proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
 set -Eeuo pipefail
