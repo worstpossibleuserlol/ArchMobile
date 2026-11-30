@@ -1,11 +1,14 @@
 # Integration branches
 
-The integration work is staged so each subsystem can be reviewed independently. The final `integration/emulation` branch is cumulative and contains the earlier steps.
+The integration work is staged so each subsystem can be reviewed independently. The launch-flow and compatibility branches build on the original runtime and desktop work; none is merged into main.
 
 | Branch | Scope |
 |---|---|
-| `integration/termux-runtime` | Native Android controller, Termux RUN_COMMAND bridge, Arch ARM64 download and gzip-stream integrity check, PRoot-Distro install and terminal scripts. |
-| `integration/desktop-x11` | XFCE + Thunar installation and Termux:X11 setup/launch integration. |
-| `integration/emulation` | Upstream register, QEMU/Box64 evaluation, optional add-ons, limitations, licensing notes, and CI workflow. |
+| integration/termux-runtime | Native Android controller scaffold, Termux RUN_COMMAND bridge, Arch ARM64 download/import and terminal scripts. |
+| integration/desktop-x11 | XFCE + Thunar installation and Termux:X11 setup/launch integration. |
+| integration/emulation | Initial upstream register, runtime limitations, third-party notices, and CI foundation. |
+| integration/launch-flow | Single launch entry point, one-time first-boot initialization, X11 activity hand-off, and loading-screen-to-Linux requirements. |
+| integration/x86_64-qemu | Optional Arch Linux x86_64 container using Termux QEMU user-mode through PRoot-Distro. |
+| integration/box64 | Pinned upstream Box64 source build inside the ARM64 Arch guest, plus updated licensing and compatibility documentation. |
 
-The proposed integration should be reviewed and built before it is merged into `main`.
+The intended review sequence is launch flow → QEMU profile → Box64. The Android frontend and APK build remain deferred until the runtime branches are reviewed and tested.

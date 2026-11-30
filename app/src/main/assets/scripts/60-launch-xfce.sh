@@ -11,9 +11,15 @@ x11_pid=$!
 cleanup() { kill "$x11_pid" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-socket_path="${TMPDIR:-$PREFIX/tmp}/.X11-unix/X1"
+# Bring the Android X11 activity to the foreground as well as starting its server.
+if ! /system/bin/am start --user 0 -n com.termux.x11/com.termux.x11.MainActivity; then
+  echo "Could not open the Termux:X11 Android activity." >&2
+  exit 1
+fi
+
+socket_path="\${TMPDIR:-$PREFIX/tmp}/.X11-unix/X1"
 ready=0
-for _ in {1..20}; do
+for _ in {1..30}; do
   if [[ -S "$socket_path" ]]; then ready=1; break; fi
   if ! kill -0 "$x11_pid" >/dev/null 2>&1; then
     echo "Termux:X11 stopped before its display socket became ready." >&2
@@ -26,4 +32,5 @@ if [[ "$ready" -ne 1 ]]; then
   exit 1
 fi
 
+# --shared-tmp is required by Termux:X11; it exposes the Termux X socket at /tmp.
 proot-distro login archmobile --shared-tmp -- /bin/bash -lc 'export DISPLAY=:1; exec dbus-run-session -- xfce4-session'

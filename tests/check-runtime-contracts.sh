@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+scripts="$root/app/src/main/assets/scripts"
+
+required_files=(
+  "20-first-boot.sh"
+  "60-launch-xfce.sh"
+  "80-start-archmobile.sh"
+)
+for file in "\${required_files[@]}"; do
+  [[ -s "$scripts/$file" ]] || { echo "Missing or empty runtime script: $file" >&2; exit 1; }
+done
+
+grep -Fq 'ArchLinuxARM-aarch64-latest.tar.gz' "$scripts/80-start-archmobile.sh"
+grep -Fq 'gzip -t "$archive"' "$scripts/80-start-archmobile.sh"
+grep -Fq 'proot-distro install --name "$CONTAINER_NAME" --architecture aarch64' "$scripts/80-start-archmobile.sh"
+grep -Fq '/var/lib/archmobile/.initialized' "$scripts/80-start-archmobile.sh"
+grep -Fq 'exec proot-distro login "$CONTAINER_NAME"' "$scripts/80-start-archmobile.sh"
+
+grep -Fq 'com.termux.x11/com.termux.x11.MainActivity' "$scripts/60-launch-xfce.sh"
+grep -Fq 'login archmobile --shared-tmp' "$scripts/60-launch-xfce.sh"
+
+# Runtime-only integration CI must not produce an APK while the Android frontend is deferred.
+if grep -Eq 'assemble(Debug|Release)|upload-artifact' "$root/.github/workflows/android-ci.yml"; then
+  echo "Runtime-only CI must not build or upload an APK." >&2
+  exit 1
+fi
+
+echo "ArchMobile runtime integration contracts passed."
