@@ -1,38 +1,32 @@
 # ArchMobile launch flow
 
-## Required user experience
+## Intended experience
 
-Opening ArchMobile should show a loading screen, prepare or resume the Linux runtime, and then enter Arch Linux. The intended experience is **loading screen → Arch Linux**, not a permanent setup dashboard.
+**Open ArchMobile → loading screen → Arch Linux.** The app starts on a full-screen loading state and does not route users through a permanent setup dashboard.
 
-The Android frontend is intentionally not being built in this integration phase. This document and the startup script define the contract that a later frontend must call.
+The Android frontend is implemented in MainActivity on integration/session-manager. It uses the installed Termux app as the Linux command host; the Linux terminal itself remains a Termux session.
 
-## Runtime entry point
+## Startup stages
 
-The bundled startup script at app/src/main/assets/scripts/80-start-archmobile.sh is the single launch entry point. It:
+1. **Android checks:** confirm the Termux package is installed, verify the Termux version supports result callbacks, and request the documented RUN_COMMAND permission.
+2. **Runtime preparation:** run 79-prepare-archmobile.sh in a background Termux command. It checks ARM64, required Termux tools, PRoot-Distro session support, free storage, and active ArchMobile sessions.
+3. **Filesystem preparation:** if the ArchMobile container is absent, download the official Arch Linux ARM64 generic rootfs over HTTPS, test the gzip stream, and import it. An existing container is preserved.
+4. **First boot and guest validation:** initialize Arch Linux ARM package signing and perform the first update only once; then verify Bash, Pacman, and the initialization marker.
+5. **Foreground session:** after the preparation result returns successfully, run 80-start-archmobile.sh as a foreground Termux session. It opens XFCE through Termux:X11 when available, otherwise it opens the Arch Linux terminal.
+6. **Session state:** a session-active status is sent only after PRoot-Distro lists the new session. The Android screen can then show session controls if the user returns to ArchMobile.
 
-1. Confirms the phone is ARM64 and checks the Termux runtime dependencies.
-2. Installs the official Arch Linux ARM64 root filesystem only when the archmobile container is absent.
-3. Checks the first-boot marker and initializes Arch Linux ARM package keys and package updates only once.
-4. Starts XFCE in Termux:X11 when XFCE and both X11 components are already installed.
-5. Otherwise, opens the Arch Linux ARM64 terminal.
+## Termux setup
 
-An existing container is never reset or overwritten by this entry point. If installation or initialization fails, it stops and reports the error rather than continuing into a broken session.
+Termux 0.109 or newer is required for the Java RUN_COMMAND result callback used to join preparation to the foreground session. ArchMobile declares and requests com.termux.permission.RUN_COMMAND. In Termux, the user must manually set allow-external-apps=true in ~/.termux/termux.properties.
 
-## Future Android frontend contract
+Android 10+ can prevent a background service from opening another app's activity. Termux's optional Draw Over Apps permission may be needed for the terminal session to open automatically. If it is not granted, the Termux notification can be tapped by the user. ArchMobile does not bypass these Android restrictions.
 
-When app implementation begins, the Android activity should:
+## Errors and recovery
 
-- show a full-screen loading state immediately on launch;
-- invoke the bundled startup script through the explicitly permissioned Termux RUN_COMMAND bridge;
-- display stage text supplied by the runtime bridge while setup or startup is in progress;
-- hand the foreground to the Linux desktop/terminal session when it is ready;
-- not show a home dashboard between the loading screen and Arch Linux.
+A failed startup check stops the launch and exposes Retry, Open Termux, and Runtime Diagnostics actions. A duplicate launch is rejected rather than starting a second Arch session. The Linux filesystem is not deleted or re-imported during a normal launch.
 
-The frontend must not claim a session is ready just because the Termux service accepted the command. It needs a real ready signal or a confirmed foreground session. That hand-off is not implemented in this branch.
+The diagnostics script reports the host architecture, Android SDK level, storage, required Termux commands, PRoot-Distro version, container integrity, active sessions, and recent ArchMobile logs.
 
-## First-launch versus later launches
+## Device validation still required
 
-- First launch downloads and imports the ARM64 rootfs, initializes Arch Linux ARM keys, updates the guest, and enters Linux.
-- Later launches reuse the existing container and do not repeat the first-boot package update.
-- If XFCE is installed and Termux:X11 is available, launch the desktop.
-- If the desktop is not installed or X11 is unavailable, launch the Arch terminal.
+CI validates the source, scripts, tests, and Android debug compilation. A real device is still needed to verify the Termux version and permission flow, foreground activity launch, first rootfs download/import, interactive terminal input, session shutdown, Android process recovery, and optional XFCE/X11 launch.
