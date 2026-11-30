@@ -13,6 +13,8 @@ grep -Fq 'base-devel git cmake ninja python python-pip nodejs npm rust go' "$wor
 grep -Fq 'firefox gimp inkscape ffmpeg mpv' "$workflow"
 grep -Fq 'apk_bytes >= 1000000000' "$workflow"
 grep -Fq 'Upload ArchMobile APK part 29' "$workflow"
+[[ $(grep -c '^- name: Upload ArchMobile APK part ' "$workflow") -eq 30 ]]
+[[ $(grep -c '^- name: Upload ArchMobile APK metadata' "$workflow") -eq 1 ]]
 grep -Fq 'size=2G,mode=1777' "$workflow"
 grep -Fq "sudo sed -i '/CheckSpace/d'" "$workflow"
 grep -Fq 'pacman.conf.original' "$workflow"
