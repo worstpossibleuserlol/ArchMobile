@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/99-arch-app-store.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -12,7 +12,7 @@ export PACMAN_LOG="$tmp/pacman.log"
 
 cat > "$tmp/bin/uname" <<'MOCK'
 #!/usr/bin/env bash
-if [[ "\${1:-}" == "-m" ]]; then
+if [[ "${1:-}" == "-m" ]]; then
   echo aarch64
 else
   /usr/bin/uname "$@"
@@ -59,14 +59,14 @@ Architecture    : $arch
 INFO
     ;;
   -Q)
-    if [[ "\${2:-}" == "gimp" ]]; then
+    if [[ "${2:-}" == "gimp" ]]; then
       echo "gimp 3.2.6-1"
     else
       exit 1
     fi
     ;;
   -Sgq)
-    if [[ "\${2:-}" == "xfce4" ]]; then
+    if [[ "${2:-}" == "xfce4" ]]; then
       printf 'xfce4-session\nxfce4-panel\n'
     else
       exit 1
