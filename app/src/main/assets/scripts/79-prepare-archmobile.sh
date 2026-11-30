@@ -81,8 +81,8 @@ if [[ "$container_present" -eq 0 ]]; then
   fi
   if ! gzip -t "$ROOTFS_ARCHIVE"; then fail "The bundled Arch Linux archive is not a valid gzip file."; fi
   free_kb="$(df -Pk "$PREFIX" | awk 'NR == 2 { print $4 }')"
-  if [[ ! "$free_kb" =~ ^[0-9]+$ ]] || (( free_kb < 6000000 )); then
-    fail "At least 6 GB of free internal storage is required to import and initialize Arch Linux safely."
+  if [[ ! "$free_kb" =~ ^[0-9]+$ ]] || (( free_kb < 10000000 )); then
+    fail "At least 10 GB of free internal storage is required to import and initialize the bundled workstation image safely."
   fi
   notify installing "Importing the complete bundled Arch Linux ARM64 base filesystem into PRoot-Distro."
   proot-distro install --name "$CONTAINER_NAME" --architecture aarch64 "$ROOTFS_ARCHIVE" 2>&1 | tee -a "$LOG_FILE"
@@ -103,6 +103,26 @@ if [[ ! -f /var/lib/archmobile/.initialized ]]; then
   mv /var/lib/archmobile/.initialized.tmp /var/lib/archmobile/.initialized
 fi
 ' 2>&1 | tee -a "$LOG_FILE"
+notify checking-kernel "Checking whether the Android kernel provides Landlock for pacman downloads."
+landlock_status="$(proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
+if [[ -r /sys/kernel/security/lsm ]] && grep -qw landlock /sys/kernel/security/lsm; then
+  printf yes
+else
+  printf no
+fi
+' 2>>"$LOG_FILE" || printf no)"
+if [[ "$landlock_status" != "yes" ]]; then
+  proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
+set -Eeuo pipefail
+if ! grep -Eq "^[[:space:]]*DisableSandboxFilesystem([[:space:]]*(#.*)?)?$" /etc/pacman.conf; then
+  sed -i "/^\\[options\\]/a DisableSandboxFilesystem" /etc/pacman.conf
+fi
+' 2>&1 | tee -a "$LOG_FILE"
+  log_event "Landlock is unavailable to the Arch guest; disabled only pacman's download filesystem sandbox. Package signature verification remains enabled."
+else
+  log_event "The Android kernel exposes Landlock; pacman's download filesystem sandbox remains enabled."
+fi
+
 notify validating "Verifying the imported Arch Linux ARM64 userspace."
 proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
 set -Eeuo pipefail

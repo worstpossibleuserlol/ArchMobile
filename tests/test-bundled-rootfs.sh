@@ -74,3 +74,36 @@ grep -Fq 'getAssets().open("rootfs/" + ROOTFS_ASSET)' "$main_activity"
 grep -Fq '!ROOTFS_ASSET.equals(matcher.group(2))' "$main_activity"
 
 echo "Bundled Arch Linux rootfs import and integrity tests passed."
+
+workflow="$root/.github/workflows/android-ci.yml"
+grep -Fq 'qemu-user-static' "$workflow"
+grep -Fq 'xfce4 thunar git python base-devel cmake ninja' "$workflow"
+grep -Fq 'firefox libreoffice-fresh' "$workflow"
+grep -Fq 'apk_bytes < 1000000000' "$workflow"
+grep -Fq 'bundled-package-count' "$workflow"
+echo "Full workstation bundle build-contract tests passed."
+
+# The build must work around Landlock being unavailable in the CI chroot,
+# while the installed guest only disables the filesystem sandbox on kernels
+# that do not expose Landlock. Pacman signature checking is left unchanged.
+grep -Fq -- '--disable-sandbox' "$root/.github/workflows/android-ci.yml"
+grep -Fq 'DisableSandboxFilesystem' "$script"
+grep -Fq '/sys/kernel/security/lsm' "$script"
+grep -Fq 'Package signature verification remains enabled' "$script"
+
+grep -Fq 'sudo mount --bind "$rootfs" "$rootfs"' "$workflow"
+grep -Fq 'sudo umount "$rootfs" 2>/dev/null || true' "$workflow"
+
+verify_block="$(sed -n '/- name: Verify bundled rootfs build inputs/,/- name: Set up Java 17/p' "$root/.github/workflows/android-ci.yml")"
+grep -Fq 'ArchLinuxARM-aarch64-source.tar.gz.sig' <<<"$verify_block"
+! grep -Fq 'ArchLinuxARM-aarch64-latest.tar.gz.sig' <<<"$verify_block"
+
+# Workstation payload and APK delivery contract.
+grep -Fq 'pacman -Scc --noconfirm --disable-sandbox' "$workflow"
+grep -Fq 'for binary in pacman xfce4-session thunar git python gcc cmake ninja' "$workflow"
+grep -Fq 'apk_bytes >= 4000000000' "$workflow"
+grep -Fq 'split -b 200M' "$workflow"
+grep -Fq 'part_count <= 20' "$workflow"
+
+grep -Fq 'sudo chown 0:0 "$rootfs"' "$workflow"
+grep -Fq 'sudo chmod 0755 "$rootfs"' "$workflow"
