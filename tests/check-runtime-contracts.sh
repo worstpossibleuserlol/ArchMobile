@@ -10,6 +10,7 @@ required_files=(
   "80-start-archmobile.sh"
   "81-install-x86_64-arch.sh"
   "82-open-x86_64-arch.sh"
+  "90-build-box64.sh"
 )
 for file in "\${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing or empty runtime script: $file" >&2; exit 1; }
@@ -28,6 +29,11 @@ grep -Fq 'qemu-user-x86-64' "$scripts/81-install-x86_64-arch.sh"
 grep -Fq 'qemu-x86_64' "$scripts/81-install-x86_64-arch.sh"
 grep -Fq 'archlinux:base' "$scripts/81-install-x86_64-arch.sh"
 grep -Fq -- '--architecture x86_64' "$scripts/81-install-x86_64-arch.sh"
+
+grep -Fq 'ptitSeb/box64.git' "$scripts/90-build-box64.sh"
+grep -Fq '691a8304aeee112e3038828939a55b8af534073b' "$scripts/90-build-box64.sh"
+grep -Fq -- '-DBAD_SIGNAL=ON' "$scripts/90-build-box64.sh"
+grep -Fq 'box64 ./program' "$scripts/90-build-box64.sh"
 
 # Runtime-only integration CI must not produce an APK while the Android frontend is deferred.
 if grep -Eq 'assemble(Debug|Release)|upload-artifact' "$root/.github/workflows/android-ci.yml"; then

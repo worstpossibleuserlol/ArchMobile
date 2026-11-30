@@ -14,25 +14,15 @@ The Android loading screen and foreground-session hand-off are not implemented y
 
 ArchMobile uses the installed Termux app as its Linux host. PRoot-Distro manages the Arch Linux ARM64 root filesystem. Termux:X11 is an optional separate display app for XFCE. Android remains the host OS throughout.
 
-The optional x86_64 profile uses PRoot-Distro's QEMU user-mode integration with the official Arch Linux archlinux:base OCI image. Box64 can be built inside the native ARM64 guest for explicit x86_64 Linux program launches; that path is experimental.
+The optional x86_64 profile uses PRoot-Distro's QEMU user-mode integration with the official Arch Linux archlinux:base OCI image. Box64 is an optional ARM64-side translator for explicitly launching x86_64 Linux programs; it is experimental.
 
-See docs/architecture.md, docs/desktop-x11.md, docs/upstream-integrations.md, docs/limitations.md, and THIRD_PARTY_NOTICES.md.
-
-## Requirements
-
-- Android 8.0 or newer.
-- An ARM64 (aarch64) Android device for the initial Arch Linux ARM64 profile.
-- Termux installed from its official F-Droid or GitHub distribution. Do not mix Termux and plugin APKs signed by different distribution sources.
-- ArchMobile granted Termux's Run commands in Termux environment permission.
-- allow-external-apps=true set by the user in ~/.termux/termux.properties.
-- For XFCE: the Termux:X11 Android app plus its Termux companion package.
-- For optional x86_64 Linux programs: the Termux qemu-user-x86-64 package and a separate x86_64 Arch container.
+See docs/architecture.md, docs/desktop-x11.md, docs/upstream-integrations.md, docs/box64.md, docs/limitations.md, and THIRD_PARTY_NOTICES.md.
 
 ## Optional x86_64 Linux compatibility
 
-Run the optional install script from Termux to install the Termux QEMU user-mode package and create a separate Arch Linux x86_64 guest from the official archlinux:base OCI image. The profile is not part of the default startup path and does not replace the ARM64 environment.
+The QEMU profile installs Termux's qemu-user-x86-64 package and imports a separate x86_64 Arch Linux guest from the official archlinux:base OCI image. It is emulation, not a virtual machine, and may be slow.
 
-The guest is emulated, not virtualized. It can be significantly slower than native ARM64 Linux and application compatibility is not guaranteed.
+The Box64 script builds a pinned upstream revision inside the native ARM64 Arch guest. Supported programs must be started explicitly with box64 ./program. Box64 is not a Windows compatibility layer by itself, and no application compatibility guarantee is made.
 
 ## Validation
 
