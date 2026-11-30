@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 readonly BOX64_REPO="https://github.com/ptitSeb/box64.git"
 readonly BOX64_COMMIT="691a8304aeee112e3038828939a55b8af534073b"
-readonly SOURCE_DIR="\${HOME}/src/box64"
+readonly SOURCE_DIR="${HOME}/src/box64"
 
 if [[ "$(uname -m)" != "aarch64" ]]; then
   echo "Build Box64 from the native Arch Linux ARM64 guest, not from the x86_64 profile." >&2
@@ -12,13 +12,13 @@ fi
 
 command -v pacman >/dev/null 2>&1 || { echo "Run this inside Arch Linux ARM64." >&2; exit 1; }
 
-jobs="\${ARCHMOBILE_BUILD_JOBS:-2}"
+jobs="${ARCHMOBILE_BUILD_JOBS:-2}"
 [[ "$jobs" =~ ^[1-4]$ ]] || { echo "ARCHMOBILE_BUILD_JOBS must be between 1 and 4." >&2; exit 1; }
 
 echo "[Box64] Installing build tools in Arch Linux ARM64…"
 pacman -Syu --needed --noconfirm base-devel cmake git
 
-mkdir -p "\${HOME}/src"
+mkdir -p "${HOME}/src"
 if [[ -e "$SOURCE_DIR" && ! -d "$SOURCE_DIR/.git" ]]; then
   echo "Refusing to overwrite $SOURCE_DIR because it is not a Git checkout." >&2
   exit 1

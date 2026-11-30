@@ -16,16 +16,16 @@ missing=()
 for item in proot-distro curl gzip grep; do
   command -v "$item" >/dev/null 2>&1 || missing+=("$item")
 done
-if (( \${#missing[@]} > 0 )); then
+if (( ${#missing[@]} > 0 )); then
   command -v pkg >/dev/null 2>&1 || { echo "Termux pkg is unavailable." >&2; exit 1; }
-  say "Preparing the Termux runtime: \${missing[*]}"
+  say "Preparing the Termux runtime: ${missing[*]}"
   pkg update -y
-  pkg install -y "\${missing[@]}"
+  pkg install -y "${missing[@]}"
 fi
 
 if ! proot-distro list --quiet | grep -Fxq "$CONTAINER_NAME"; then
   say "Downloading the official Arch Linux ARM64 root filesystem…"
-  work_root="\${TMPDIR:-$PREFIX/tmp}"
+  work_root="${TMPDIR:-$PREFIX/tmp}"
   mkdir -p "$work_root"
   work_dir="$(mktemp -d "$work_root/archmobile-start.XXXXXX")"
   trap 'rm -rf "$work_dir"' EXIT
@@ -74,9 +74,9 @@ fi
 
 if [[ "$desktop_ready" -eq 1 ]]; then
   say "Starting the Arch Linux desktop…"
-  termux-x11 :1 >/dev/null 2>&1 &
+  x11_log="${TMPDIR:-$PREFIX/tmp}/archmobile-x11.log"
+  termux-x11 :1 >"$x11_log" 2>&1 &
   x11_pid=$!
-  x11_log="\${TMPDIR:-$PREFIX/tmp}/archmobile-x11.log"
   cleanup_x11() { kill "$x11_pid" >/dev/null 2>&1 || true; }
   trap cleanup_x11 EXIT
 
@@ -87,7 +87,7 @@ if [[ "$desktop_ready" -eq 1 ]]; then
     exec proot-distro login "$CONTAINER_NAME"
   fi
 
-  socket_path="\${TMPDIR:-$PREFIX/tmp}/.X11-unix/X1"
+  socket_path="${TMPDIR:-$PREFIX/tmp}/.X11-unix/X1"
   ready=0
   for _ in {1..30}; do
     if [[ -S "$socket_path" ]]; then ready=1; break; fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
 
 required_files=(
@@ -12,7 +12,7 @@ required_files=(
   "82-open-x86_64-arch.sh"
   "90-build-box64.sh"
 )
-for file in "\${required_files[@]}"; do
+for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing or empty runtime script: $file" >&2; exit 1; }
 done
 
