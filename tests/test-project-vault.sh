@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -Eeuxo pipefail
+set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/98-project-vault.sh"
 tmp="$(mktemp -d)"
@@ -32,7 +32,7 @@ case "$1" in
   version) echo "restic 0.20.0 mock" ;;
   init)
     mkdir -p "$RESTIC_REPOSITORY"
-    : > "$RESTIC_REPOSITORY/config"
+    printf 'mock repository config\n' > "$RESTIC_REPOSITORY/config"
     echo init >> "$MOCK_RESTIC_LOG"
     ;;
   backup) echo "backup $*" >> "$MOCK_RESTIC_LOG" ;;
