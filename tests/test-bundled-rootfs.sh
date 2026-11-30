@@ -67,4 +67,10 @@ if bash "$script" > "$tmp/bad-checksum.out" 2>&1; then
 fi
 grep -Fq 'failed SHA-256 verification' "$tmp/bad-checksum.out"
 [[ -s "$ARCHIVE" ]]
+
+main_activity="$root/app/src/main/java/com/worstpossibleuserlol/archmobile/MainActivity.java"
+grep -Fq 'ROOTFS_ASSET = "ArchLinuxARM-aarch64-latest.rootfs";' "$main_activity"
+grep -Fq 'getAssets().open("rootfs/" + ROOTFS_ASSET)' "$main_activity"
+grep -Fq '!ROOTFS_ASSET.equals(matcher.group(2))' "$main_activity"
+
 echo "Bundled Arch Linux rootfs import and integrity tests passed."
