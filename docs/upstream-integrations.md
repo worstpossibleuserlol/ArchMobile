@@ -7,33 +7,26 @@ ArchMobile uses upstream projects as installed dependencies, external apps, OCI 
 | [termux/proot-distro](https://github.com/termux/proot-distro) | master / f8abdd9957f80586fb184fdd7d558950b8e641db | GPL-3.0-only; active | Primary rootless container manager; supports local rootfs archives, OCI images, architecture selection, and QEMU user-mode integration. |
 | [termux/termux-app](https://github.com/termux/termux-app) | master / 8629e632fcb95da272221be327db653fb24befe9 | GPLv3-only; active | External Android command host through the documented RUN_COMMAND service. No Termux source is copied. |
 | [termux/termux-x11](https://github.com/termux/termux-x11) | master / 24ce2076fe68eff1599da286c5c162f7693c0501 | GPL-3.0; active | Optional graphical display app and companion Termux package. |
-| [termux/termux-packages](https://github.com/termux/termux-packages) | master / f9cfade6b829b54de7090ceca85719ae47e0d68e | QEMU package recipe GPL-2.0; active | Supplies the qemu-user-x86-64 package used by the optional x86_64 profile; provides qemu-x86_64 on supported ARM64 devices. |
+| [termux/termux-packages](https://github.com/termux/termux-packages) | master / f9cfade6b829b54de7090ceca85719ae47e0d68e | QEMU package recipe GPL-2.0; active | Supplies the qemu-user-x86-64 package used by the optional x86_64 profile. |
 | [archlinux/archlinux-docker](https://github.com/archlinux/archlinux-docker) | master / d9f7a01562208910488140c54ffe402c3e7a231e | GPL-3.0 image-build scripts; active | Publishes official Arch Linux OCI images. The optional x86_64 guest uses the archlinux:base Docker Hub image; ArchMobile does not rehost it. |
-| [qemu/qemu](https://github.com/qemu/qemu) | master / 9cda597a1a3903d090e8e55e23f5b8a859da88ab | Multi-component licensing; active | Upstream source behind Termux's QEMU package. ArchMobile uses the packaged user-mode emulator, not a vendored QEMU build. |
-| [ptitSeb/box64](https://github.com/ptitSeb/box64) | main / 691a8304aeee112e3038828939a55b8af534073b | MIT; active | Optional x86_64 Linux user-space translator. Its source is fetched at this pinned commit and built inside the native ARM64 Arch guest. |
+| [qemu/qemu](https://github.com/qemu/qemu) | master / 9cda597a1a3903d090e8e55e23f5b8a859da88ab | Multi-component licensing; active | Upstream source behind Termux's QEMU package. ArchMobile uses the packaged user-mode emulator. |
+| [ptitSeb/box64](https://github.com/ptitSeb/box64) | main / 691a8304aeee112e3038828939a55b8af534073b | MIT; active | Optional x86_64 Linux user-space translator built inside the native ARM64 Arch guest. |
+| [jarun/nnn](https://github.com/jarun/nnn) | master / a93d0bd4c1871bc442165c792c1433984bd1cde5 | BSD-2-Clause; active | Optional terminal file manager installed from Arch repositories. |
+| [aristocratos/btop](https://github.com/aristocratos/btop) | main / dff655f59e11bd0a571df43ca9128a96466c35bf | Apache-2.0; active | Optional terminal process/resource monitor installed from Arch repositories. |
+| [fastfetch-cli/fastfetch](https://github.com/fastfetch-cli/fastfetch) | dev / 2507f040d11b11ca1267241344a5f16e99cbfaa3 | MIT; active | Optional Linux guest and environment summary tool installed from Arch repositories. |
+| [junegunn/fzf](https://github.com/junegunn/fzf) | master / ed173e71e44b2a5fa6264ecf232a153dee6994d0 | MIT; active | Optional terminal fuzzy finder installed from Arch repositories. |
+| [sharkdp/bat](https://github.com/sharkdp/bat) | master / c47644f027f726615eb239e249178e13bc21c3d2 | Apache-2.0; active | Optional syntax-highlighted file viewer installed from Arch repositories. |
 | [termux/termux-boot](https://github.com/termux/termux-boot) | master | GPL-3.0; active | Evaluated but not adopted: ArchMobile should start when its app is opened, not silently launch at Android device boot. |
-| [Ilya114/Box64Droid](https://github.com/Ilya114/Box64Droid) | legacy reference | GPL-3.0; unmaintained according to its README | Research reference only. No source or scripts copied. |
+| [Ilya114/Box64Droid](https://github.com/Ilya114/Box64Droid) | legacy reference | GPL-3.0; legacy | Research reference only. No source or scripts copied. |
 
-## PRoot-Distro and PRoot
+## Runtime integration
 
-The primary runtime installs proot-distro through Termux's package manager. The ARM64 guest is downloaded from the official Arch Linux ARM generic AArch64 URL over HTTPS; the archive is checked with gzip -t and then imported. The generic AArch64 page does not publish a detached signature for the rootfs archive, so ArchMobile does not claim signed-rootfs verification.
+PRoot-Distro manages the primary ARM64 guest and optional QEMU x86_64 guest. Termux provides the Android-side runtime. Termux:X11 supplies the optional graphical display. The ArchMobile startup script enters Arch Linux after preparing or resuming the ARM64 environment.
 
-PRoot-Distro's quiet container listing prints bare container names. ArchMobile uses this output rather than parsing human-readable terminal formatting.
+## Linux terminal tools
 
-## Termux RUN_COMMAND and X11
-
-The future Android frontend is expected to request com.termux.permission.RUN_COMMAND and send the fixed startup script to com.termux.app.RunCommandService. Termux also requires allow-external-apps=true in ~/.termux/termux.properties.
-
-The Termux:X11 Android app and the Termux-side termux-x11-nightly package are both required. Termux:X11 documents --shared-tmp for PRoot sessions. The launcher opens the X11 Android activity, starts display :1, waits for the socket, and launches XFCE with DISPLAY=:1 and dbus-run-session.
-
-## QEMU x86_64 user-mode
-
-The optional x86_64 profile installs Termux's qemu-user-x86-64 package, then asks PRoot-Distro to import the official archlinux:base OCI image as architecture x86_64. PRoot-Distro detects the guest ELF architecture and selects QEMU user-mode. This creates a separate x86_64 userspace container; it does not change the default ARM64 environment.
-
-## Box64
-
-Box64 is compiled inside the primary ARM64 guest, not directly inside the Android Termux host. The script follows upstream's Termux-in-PRoot instructions (ARM64=1, GCC, BAD_SIGNAL=ON) and checks out a pinned revision. Programs must be launched explicitly with box64 ./program. This is an experimental compatibility path, not a system-wide binary handler and not a Windows compatibility layer by itself.
+The optional toolkit script installs nnn, btop, fastfetch, fzf, and bat through Arch Linux's package manager. This uses the upstream projects' packaged releases instead of copying their code into ArchMobile. See linux-tools.md for command examples and licensing.
 
 ## Licensing policy
 
-No upstream application source code is copied into this repository. ArchMobile uses dependencies through their upstream package managers and documented interfaces. The optional Docker image is distributed by Arch Linux, not rehosted here. Box64 source is downloaded by the build script when requested. If a future version vendors source or distributes upstream binaries, include the exact corresponding license texts and source obligations for those selected revisions.
+No upstream application source code is copied into this repository. ArchMobile uses dependencies through their upstream package managers and documented interfaces. If a future version vendors source or distributes upstream binaries, include the exact corresponding license texts and source obligations for those selected revisions.

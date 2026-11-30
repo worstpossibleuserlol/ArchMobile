@@ -10,6 +10,8 @@ required_files=(
   "80-start-archmobile.sh"
   "81-install-x86_64-arch.sh"
   "82-open-x86_64-arch.sh"
+  "85-install-linux-tools.sh"
+  "86-open-file-manager.sh"
   "90-build-box64.sh"
 )
 for file in "${required_files[@]}"; do
@@ -34,6 +36,9 @@ grep -Fq 'ptitSeb/box64.git' "$scripts/90-build-box64.sh"
 grep -Fq '691a8304aeee112e3038828939a55b8af534073b' "$scripts/90-build-box64.sh"
 grep -Fq -- '-DBAD_SIGNAL=ON' "$scripts/90-build-box64.sh"
 grep -Fq 'box64 ./program' "$scripts/90-build-box64.sh"
+
+grep -Fq 'nnn btop fastfetch fzf bat' "$scripts/85-install-linux-tools.sh"
+grep -Fq 'exec nnn' "$scripts/86-open-file-manager.sh"
 
 # Runtime-only integration CI must not produce an APK while the Android frontend is deferred.
 if grep -Eq 'assemble(Debug|Release)|upload-artifact' "$root/.github/workflows/android-ci.yml"; then

@@ -10,23 +10,21 @@ When the user opens ArchMobile, it should show a loading screen and then launch 
 
 The Android loading screen and foreground-session hand-off are not implemented yet. See docs/launch-flow.md.
 
-## How it works
+## Linux environments
 
-ArchMobile uses the installed Termux app as its Linux host. PRoot-Distro manages the Arch Linux ARM64 root filesystem. Termux:X11 is an optional separate display app for XFCE. Android remains the host OS throughout.
+- **Arch Linux ARM64:** the default userspace for native ARM64 Linux programs.
+- **Arch Linux x86_64:** optional separate QEMU user-mode guest.
+- **Box64:** optional experimental x86_64 Linux translator built inside the ARM64 guest.
 
-The optional x86_64 profile uses PRoot-Distro's QEMU user-mode integration with the official Arch Linux archlinux:base OCI image. Box64 is an optional ARM64-side translator for explicitly launching x86_64 Linux programs; it is experimental.
+## Desktop and terminal tools
 
-See docs/architecture.md, docs/desktop-x11.md, docs/upstream-integrations.md, docs/box64.md, docs/limitations.md, and THIRD_PARTY_NOTICES.md.
+The optional XFCE desktop includes Thunar. The optional terminal toolkit adds nnn (file manager), btop (resource monitor), fastfetch (system summary), fzf (fuzzy finder), and bat (syntax-highlighted viewer).
 
-## Optional x86_64 Linux compatibility
-
-The QEMU profile installs Termux's qemu-user-x86-64 package and imports a separate x86_64 Arch Linux guest from the official archlinux:base OCI image. It is emulation, not a virtual machine, and may be slow.
-
-The Box64 script builds a pinned upstream revision inside the native ARM64 Arch guest. Supported programs must be started explicitly with box64 ./program. Box64 is not a Windows compatibility layer by itself, and no application compatibility guarantee is made.
+See docs/linux-tools.md for installation and usage.
 
 ## Validation
 
-The integration CI checks shell syntax and runtime-script contracts only. It does not compile or package the Android frontend. Actual ARM64 rootfs import, QEMU x86_64 execution, Box64 compilation/execution, Termux:X11 launch, and Android launch hand-off still need device-level testing.
+The integration CI checks shell syntax and runtime-script contracts only. It does not compile or package the Android frontend. Actual rootfs setup, QEMU execution, Box64 compilation/execution, X11 launch, and Android loading-screen hand-off still need device-level testing.
 
 ## Branches
 
