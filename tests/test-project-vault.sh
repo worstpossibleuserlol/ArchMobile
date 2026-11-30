@@ -129,6 +129,7 @@ printf 'deadbeef\n~/Projects/Example App/notes.txt\n' > "$tmp/restore-input"
 ARCHMOBILE_PROJECT_VAULT_INPUT_FILE="$tmp/restore-input" ARCHMOBILE_ACTION=restore bash "$script" > "$tmp/restore.log" 2>&1
 grep -q 'will not be overwritten' "$tmp/restore.log" || grep -q 'original project will not be overwritten' "$tmp/restore.log"
 grep -q '^original-file$' "$HOME/Projects/Example App/notes.txt"
+grep -Fq "Restored data is staged at: $HOME/ArchMobileProjectVault/Restores/" "$tmp/restore.log"
 restored="$(find "$HOME/ArchMobileProjectVault/Restores" -type f -name notes.txt -print -quit)"
 [[ -n "$restored" ]]
 grep -q '^restored-from-vault$' "$restored"
@@ -141,6 +142,7 @@ ARCHMOBILE_ACTION=auto-on bash "$script" > "$tmp/auto-on.log"
 [[ -x "$HOME/.local/bin/archmobile-project-vault-scheduler" ]]
 grep -q 'new-session' "$MOCK_RESTIC_LOG"
 ARCHMOBILE_ACTION=auto-off bash "$script" > "$tmp/auto-off.log"
+flock -n "$HOME/.config/archmobile/project-vault/backup.lock" -c true
 [[ ! -e "$HOME/.config/archmobile/project-vault/auto-enabled" ]]
 
 # Backups are rejected when the configured source list is empty.

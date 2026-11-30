@@ -231,18 +231,17 @@ remove_source() {
   log "Removed the selected folder from future snapshots. Existing snapshots were not deleted."
 }
 
-acquire_backup_lock() {
-  exec 9>"$LOCK_FILE"
-  flock -n 9 || fail "Another Project Vault backup is already running."
-}
 run_backup() {
   require_repository
   validate_sources
-  acquire_backup_lock
-  log "Creating encrypted incremental snapshot..."
-  restic_cmd backup --files-from-verbatim "$SOURCES_FILE" --exclude-file "$EXCLUDES_FILE" \
-    --host archmobile --tag archmobile-project-vault
-  log "Project snapshot completed. Previous snapshots remain available."
+  (
+    exec 9>"$LOCK_FILE"
+    flock -n 9 || fail "Another Project Vault backup is already running."
+    log "Creating encrypted incremental snapshot..."
+    restic_cmd backup --files-from-verbatim "$SOURCES_FILE" --exclude-file "$EXCLUDES_FILE" \
+      --host archmobile --tag archmobile-project-vault
+    log "Project snapshot completed. Previous snapshots remain available."
+  )
 }
 list_snapshots() {
   require_repository
@@ -275,7 +274,7 @@ restore_to_staging() {
   chmod 700 "$target"
   log "Restoring into a separate staging folder; the original project will not be overwritten."
   if restic_cmd restore "$snapshot" --target "$target" --include "$normalized"; then
-    log "Restored data is staged at: $target${normalized#/}"
+    log "Restored data is staged at: $target/${normalized#/}"
     log "Review the staged files, then copy them into your project manually."
   else
     rm -rf -- "$target"
