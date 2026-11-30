@@ -3,7 +3,7 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/97-workspace-checkpoints.sh"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap 'status=$?; if (( status != 0 )); then echo "Workspace test failed; captured logs:" >&2; while IFS= read -r file; do echo "--- $file" >&2; cat "$file" >&2; done < <(find "$tmp" -type f -name "*.log" -print 2>/dev/null); fi; rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" MOCK_TMUX_ACTIVE=0 MOCK_PLUGIN_LOG="$tmp/plugin.log"
 export MOCK_RESTORE_MARKER="$tmp/restored"
 mkdir -p "$HOME" "$tmp/bin"
