@@ -99,7 +99,9 @@ jobs:
           # mount. A chroot on a hosted runner cannot map that namespace to the
           # host overlay root, so preserve the original config and disable only
           # this build-time probe. The host df guard above checks real free space.
-          if sudo grep -Eq '^[[:space:]]*CheckSpace[[:space:]]*
+          sudo cp -a "$rootfs/etc/pacman.conf" "$work/pacman.conf.original"
+          sudo sed -i '/CheckSpace/d' "$rootfs/etc/pacman.conf"
+
             set -Eeuo pipefail
             export HOME=/root
             pacman-key --init
