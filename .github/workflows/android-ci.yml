@@ -78,6 +78,18 @@ jobs:
           rootfs="$work/rootfs"
           mkdir -p "$rootfs"
           sudo tar --numeric-owner -xzf "$archive" -C "$rootfs"
+
+          # Supply the runner's resolver only while the chroot fetches packages.
+          # Restore the original Arch resolver before the image is recompressed.
+          resolver_backup="$work/rootfs-resolv.conf"
+          resolver_existed=0
+          if sudo test -e "$rootfs/etc/resolv.conf" || sudo test -L "$rootfs/etc/resolv.conf"; then
+            sudo cp -a "$rootfs/etc/resolv.conf" "$resolver_backup"
+            resolver_existed=1
+          fi
+          sudo rm -f "$rootfs/etc/resolv.conf"
+          sudo install -m 0644 /etc/resolv.conf "$rootfs/etc/resolv.conf"
+
           cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
 
           # Provision a useful ARM64 workstation image using QEMU user-mode chroot.
@@ -106,6 +118,10 @@ jobs:
             sudo umount "$rootfs/sys" 2>/dev/null || true
             sudo umount "$rootfs/proc" 2>/dev/null || true
             sudo umount "$rootfs/dev" 2>/dev/null || true
+            sudo rm -f "$rootfs/etc/resolv.conf"
+            if (( resolver_existed == 1 )); then
+              sudo cp -a "$resolver_backup" "$rootfs/etc/resolv.conf"
+            fi
           }
           trap cleanup_mounts EXIT
 
@@ -114,6 +130,7 @@ jobs:
             echo "QEMU chroot reported '$guest_arch' instead of aarch64." >&2
             exit 1
           }
+          sudo chroot "$rootfs" /usr/bin/getent hosts mirror.archlinuxarm.org
 
           sudo chroot "$rootfs" /usr/bin/pacman-key --init
           sudo chroot "$rootfs" /usr/bin/pacman-key --populate archlinuxarm
