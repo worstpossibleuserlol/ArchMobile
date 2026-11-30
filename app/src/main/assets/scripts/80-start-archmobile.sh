@@ -11,6 +11,17 @@ x11_pid=""
 mkdir -p "$STATE_DIR" "$LOG_DIR"
 umask 077
 
+rotate_log() {
+  local size
+  size="$(wc -c < "$LOG_FILE" 2>/dev/null || printf '0')"
+  if [[ "$size" =~ ^[0-9]+$ ]] && (( size > 1048576 )); then
+    mv -f "$LOG_FILE.2" "$LOG_FILE.3" 2>/dev/null || true
+    mv -f "$LOG_FILE.1" "$LOG_FILE.2" 2>/dev/null || true
+    mv -f "$LOG_FILE" "$LOG_FILE.1"
+  fi
+}
+rotate_log
+
 notify() {
   local stage="$1" message="$2"
   printf '[ArchMobile] %s\n' "$message"
@@ -101,12 +112,21 @@ run_proot_session() {
     chmod 600 "$temp_pidfile"
     mv -f "$temp_pidfile" "$PID_FILE"
   fi
+  session_registered=0
   for attempt in {1..15}; do
-    if is_archmobile_session "$session_pid"; then break; fi
+    if is_archmobile_session "$session_pid"; then
+      session_registered=1
+      break
+    fi
     if ! kill -0 "$session_pid" >/dev/null 2>&1; then break; fi
     sleep 1
   done
-  notify session-active "Arch Linux is running in Termux. Switch to Termux to use your Linux session."
+  if [[ "$session_registered" -ne 1 ]]; then
+    log_event "PRoot-Distro did not register the launched session. Waiting for its command to exit without marking it active."
+    notify error "The Arch Linux session did not register with PRoot-Distro. Check diagnostics."
+  else
+    notify session-active "Arch Linux is running in Termux. Switch to Termux to use your Linux session."
+  fi
   result=0
   if wait "$session_pid"; then result=0; else result="$?"; fi
   remove_owned_pidfile
