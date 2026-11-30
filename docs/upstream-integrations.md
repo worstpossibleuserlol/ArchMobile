@@ -30,3 +30,16 @@ The optional toolkit script installs nnn, btop, fastfetch, fzf, and bat through 
 ## Licensing policy
 
 No upstream application source code is copied into this repository. ArchMobile uses dependencies through their upstream package managers and documented interfaces. If a future version vendors source or distributes upstream binaries, include the exact corresponding license texts and source obligations for those selected revisions.
+
+
+## Loading screen and command-result bridge
+
+The Android controller uses the documented Termux Java RUN_COMMAND interface. Termux 0.109 or newer is required when the caller needs a result callback. ArchMobile runs the preparation script as a background command, receives the callback in a one-shot PendingIntent, and then starts the Linux terminal as a foreground command. The user must grant com.termux.permission.RUN_COMMAND and set allow-external-apps=true in Termux's termux.properties. On Android 10 and later, Termux's optional Draw Over Apps permission may be needed to open the terminal activity automatically. These are user-controlled Termux settings; ArchMobile does not change them.
+
+Reference: https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent
+
+## Session tracking and shutdown
+
+The session manager uses PRoot-Distro's documented ps command to read the live PID/container session table. It records the foreground session PID together with its Linux process start-time, verifies both against the current process and PRoot-Distro session list, then invokes proot-distro kill with that exact PID. This delegates whole guest process-tree cleanup to PRoot-Distro and avoids broad process-name matching or stopping every container.
+
+Reference: https://github.com/termux/proot-distro
