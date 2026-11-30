@@ -19,3 +19,11 @@ ArchMobile does not currently vendor upstream application source or prebuilt ups
 The Android controller uses Termux's documented RUN_COMMAND interface and does not embed or modify Termux application code. Preserve corresponding upstream notices if a future revision vendors source or ships upstream binaries.
 
 The ArchMobile repository does not yet declare a project-wide license. Its owner should choose one before accepting outside contributions or distributing ArchMobile's own source under a stated license.
+
+
+The session-manager branch also uses these upstream interfaces without copying upstream application source:
+
+- Termux RUN_COMMAND Intent documentation — permissioned Java service, optional PendingIntent result callback, foreground/background command modes, and Android activity-launch limitations: https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent
+- PRoot-Distro session registry — documented ps and kill commands for reading active sessions and stopping a selected tracked guest process tree: https://github.com/termux/proot-distro
+
+Termux 0.109 or newer is required for the command-result callback. Users configure allow-external-apps in Termux themselves. These integrations do not relicense Termux or PRoot-Distro and do not copy their application code into ArchMobile.
