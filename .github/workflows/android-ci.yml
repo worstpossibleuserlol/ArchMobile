@@ -1,4 +1,4 @@
-name: ArchMobile Runtime Checks
+name: ArchMobile CI
 
 on:
   push:
@@ -9,11 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  runtime-checks:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Check shell script syntax
         run: |
@@ -21,3 +21,31 @@ jobs:
 
       - name: Check runtime integration contracts
         run: bash tests/check-runtime-contracts.sh
+
+      - name: Test safe session shutdown
+        run: bash tests/test-session-manager.sh
+
+      - name: Test Runtime Center backup and cleanup safety
+        run: bash tests/test-runtime-center.sh
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Compile debug APK
+        run: gradle --no-daemon :app:assembleDebug

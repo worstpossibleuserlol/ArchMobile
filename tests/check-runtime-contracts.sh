@@ -1,49 +1,79 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-
-required_files=(
-  "20-first-boot.sh"
-  "60-launch-xfce.sh"
-  "80-start-archmobile.sh"
-  "81-install-x86_64-arch.sh"
-  "82-open-x86_64-arch.sh"
-  "85-install-linux-tools.sh"
-  "86-open-file-manager.sh"
-  "90-build-box64.sh"
-)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh)
 for file in "${required_files[@]}"; do
-  [[ -s "$scripts/$file" ]] || { echo "Missing or empty runtime script: $file" >&2; exit 1; }
+  [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done
+prep="$scripts/79-prepare-archmobile.sh"
+start="$scripts/80-start-archmobile.sh"
+stop="$scripts/89-stop-archmobile.sh"
+diag="$scripts/90-runtime-diagnostics.sh"
+activity="$root/app/src/main/java/com/worstpossibleuserlol/archmobile/MainActivity.java"
+manifest="$root/app/src/main/AndroidManifest.xml"
 
-grep -Fq 'ArchLinuxARM-aarch64-latest.tar.gz' "$scripts/80-start-archmobile.sh"
-grep -Fq 'gzip -t "$archive"' "$scripts/80-start-archmobile.sh"
-grep -Fq 'proot-distro install --name "$CONTAINER_NAME" --architecture aarch64' "$scripts/80-start-archmobile.sh"
-grep -Fq '/var/lib/archmobile/.initialized' "$scripts/80-start-archmobile.sh"
-grep -Fq 'exec proot-distro login "$CONTAINER_NAME"' "$scripts/80-start-archmobile.sh"
-
-grep -Fq 'com.termux.x11/com.termux.x11.MainActivity' "$scripts/60-launch-xfce.sh"
-grep -Fq 'login archmobile --shared-tmp' "$scripts/60-launch-xfce.sh"
-
+grep -Fq 'ArchLinuxARM-aarch64-latest.tar.gz' "$prep"
+grep -Fq 'gzip -t "$archive"' "$prep"
+grep -Fq 'proot-distro install --name "$CONTAINER_NAME" --architecture aarch64' "$prep"
+grep -Fq 'flock -n 8' "$prep"
+grep -Fq 'proot-distro ps' "$prep"
+grep -Fq 'flock -n 9' "$start"
+grep -Fq 'proot-distro ps' "$start"
+grep -Fq 'proot-distro kill "$session_pid"' "$start"
+grep -Fq 'session_registered=1' "$start"
+grep -Fq 'termux-x11 :1' "$start"
+grep -Fq 'process_starttime "$session_pid"' "$stop"
+grep -Fq 'proot-distro kill "$session_pid"' "$stop"
+grep -Fq 'No process was stopped' "$stop"
+grep -Fq 'df -h "$PREFIX"' "$diag"
+grep -Fq 'proot-distro ps' "$diag"
+grep -Fq '79-prepare-archmobile.sh' "$activity"
+grep -Fq '80-start-archmobile.sh' "$activity"
+grep -Fq '89-stop-archmobile.sh' "$activity"
+grep -Fq '90-runtime-diagnostics.sh' "$activity"
+grep -Fq 'makeLoadingScreen' "$activity"
+grep -Fq 'RUN_COMMAND_PENDING_INTENT' "$activity"
+grep -Fq 'supportsResultCallbacks' "$activity"
+grep -Fq 'com.termux.permission.RUN_COMMAND' "$manifest"
+grep -Fq 'RuntimeStatusReceiver' "$manifest"
+grep -Fq 'RuntimeResultReceiver' "$manifest"
 grep -Fq 'qemu-user-x86-64' "$scripts/81-install-x86_64-arch.sh"
 grep -Fq 'qemu-x86_64' "$scripts/81-install-x86_64-arch.sh"
 grep -Fq 'archlinux:base' "$scripts/81-install-x86_64-arch.sh"
 grep -Fq -- '--architecture x86_64' "$scripts/81-install-x86_64-arch.sh"
-
 grep -Fq 'ptitSeb/box64.git' "$scripts/90-build-box64.sh"
 grep -Fq '691a8304aeee112e3038828939a55b8af534073b' "$scripts/90-build-box64.sh"
 grep -Fq -- '-DBAD_SIGNAL=ON' "$scripts/90-build-box64.sh"
 grep -Fq 'box64 ./program' "$scripts/90-build-box64.sh"
-
 grep -Fq 'nnn btop fastfetch fzf bat' "$scripts/85-install-linux-tools.sh"
 grep -Fq 'exec nnn' "$scripts/86-open-file-manager.sh"
 
-# Runtime-only integration CI must not produce an APK while the Android frontend is deferred.
-if grep -Eq 'assemble(Debug|Release)|upload-artifact' "$root/.github/workflows/android-ci.yml"; then
-  echo "Runtime-only CI must not build or upload an APK." >&2
-  exit 1
-fi
+runtime="$scripts/91-runtime-center.sh"
+desktop="$scripts/92-desktop-center.sh"
+compat="$scripts/93-compatibility-center.sh"
+performance="$scripts/94-performance-center.sh"
+profiles="$scripts/95-install-app-profiles.sh"
+grep -Fq 'proot-distro backup' "$runtime"
+grep -Fq 'proot-distro restore' "$runtime"
+grep -Fq 'clear-cache --orphan' "$runtime"
+grep -Fq 'flock -n 8' "$runtime"
+grep -Fq 'flock -n 9' "$runtime"
+grep -Fq 'pacman -Dk' "$runtime"
+grep -Fq 'termux-x11-nightly' "$desktop"
+grep -Fq 'xfce4-display-settings' "$desktop"
+grep -Fq 'termux-clipboard-set' "$desktop"
+grep -Fq 'archmobile-clipboard-paste' "$desktop"
+grep -Fq 'qemu-x86_64' "$compat"
+grep -Fq 'MemAvailable' "$performance"
+grep -Fq 'archmobile-app-profile' "$profiles"
+grep -Fq 'box64' "$profiles"
+grep -Fq -- '-dpi "$desktop_dpi"' "$start"
+grep -Fq -- '--bind "$shared_dir:/mnt/shared"' "$start"
+grep -Fq 'runtimeCenter' "$activity"
+grep -Fq 'showRuntimeCenter' "$activity"
+grep -Fq 'maintenance-' "$activity"
+grep -Fq '95-install-app-profiles.sh' "$activity"
+[[ -s "$root/tests/test-runtime-center.sh" ]]
 
 echo "ArchMobile runtime integration contracts passed."
