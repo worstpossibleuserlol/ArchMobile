@@ -81,10 +81,20 @@ jobs:
           cp "$signature" app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
 
           # Provision a useful ARM64 workstation image using QEMU user-mode chroot.
-          sudo apt-get install -y qemu-user-static binfmt-support
+          # Ubuntu 26.04 replaced the old qemu-user-static package with
+          # qemu-user-hwe static binaries and a separate binfmt registration package.
+          sudo apt-get install -y qemu-user-hwe qemu-user-binfmt-hwe binfmt-support
           sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
           sudo update-binfmts --enable qemu-aarch64
-          sudo cp /usr/bin/qemu-aarch64-static "$rootfs/usr/bin/qemu-aarch64-static"
+          qemu_aarch64="$(find /usr/bin /usr/libexec -type f \\( -name qemu-aarch64-static -o -name qemu-aarch64 \\) -perm /111 -print -quit)"
+          [[ -n "$qemu_aarch64" ]] || { echo "QEMU AArch64 static binary was not installed." >&2; exit 1; }
+          if ldd "$qemu_aarch64" 2>&1 | grep -q 'not a dynamic executable'; then
+            echo "QEMU AArch64 static binary verified: $qemu_aarch64"
+          else
+            echo "Expected a static QEMU AArch64 binary, got: $qemu_aarch64" >&2
+            exit 1
+          fi
+          sudo install -D -m 0755 "$qemu_aarch64" "$rootfs/usr/bin/qemu-aarch64-static"
           sudo mount --bind /dev "$rootfs/dev"
           sudo mount -t proc proc "$rootfs/proc"
           sudo mount --bind /sys "$rootfs/sys"
