@@ -61,3 +61,18 @@ jobs:
 
       - name: Compile debug APK
         run: gradle --no-daemon :app:assembleDebug
+
+      - name: Prepare ArchMobile APK
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_Linux.apk
+          sha256sum ArchMobile_Linux.apk | tee ArchMobile_Linux.apk.sha256
+
+      - name: Upload ArchMobile APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchMobile_Linux
+          path: |
+            ArchMobile_Linux.apk
+            ArchMobile_Linux.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
