@@ -117,7 +117,7 @@ jobs:
 
           sudo chroot "$rootfs" /usr/bin/pacman-key --init
           sudo chroot "$rootfs" /usr/bin/pacman-key --populate archlinuxarm
-          sudo chroot "$rootfs" /usr/bin/pacman -Syu --noconfirm
+          sudo chroot "$rootfs" /usr/bin/pacman -Syu --noconfirm --disable-sandbox
 
           required_packages=(
             xfce4 thunar git python base-devel cmake ninja curl wget rsync
@@ -136,7 +136,7 @@ jobs:
               echo "Optional ARM64 package not present in configured repositories: $package"
             fi
           done
-          sudo chroot "$rootfs" /usr/bin/pacman -S --needed --noconfirm "${install_packages[@]}"
+          sudo chroot "$rootfs" /usr/bin/pacman -S --needed --noconfirm --disable-sandbox "${install_packages[@]}"
           sudo chroot "$rootfs" /bin/bash -lc '
             set -Eeuo pipefail
             install -d -m 0755 /var/lib/archmobile
