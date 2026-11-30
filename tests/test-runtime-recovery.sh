@@ -14,7 +14,10 @@ cat > "$PREFIX/bin/proot-distro" <<'MOCK'
 set -Eeuo pipefail
 case "$1" in
   --version) echo "PRoot-Distro mock" ;;
-  ps) echo "PID NAME"; [[ "${MOCK_ACTIVE:-0}" == 1 ]] && echo "4242 archmobile" ;;
+  ps)
+    echo "PID NAME"
+    if [[ "${MOCK_ACTIVE:-0}" == 1 ]]; then echo "4242 archmobile"; fi
+    ;;
   list) echo archmobile ;;
   login)
     [[ "${MOCK_CORE_BROKEN:-0}" != 1 ]] || exit 1
