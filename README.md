@@ -16,14 +16,15 @@ The Android application is the launcher and control center. Termux provides the 
 
 ## Install and first launch
 
-1. Install the ArchMobile APK.
+1. Install the **ArchMobile_Linux.apk**. It contains the official Arch Linux ARM64 generic base root filesystem as a bundled, signature-verified asset.
 2. Install and open the official Termux app once.
-3. In Termux, configure `allow-external-apps=true` in `~/.termux/termux.properties`, then restart Termux.
-4. Open ArchMobile and grant its explicit **Run commands in Termux** permission.
-5. Launch Arch Linux. ArchMobile prepares the Termux runtime if needed, downloads the official Arch Linux ARM64 root filesystem, imports it, initializes Arch Linux ARM package-signing keys, performs the initial full package upgrade, and opens the Linux terminal.
-6. For the optional desktop, install the Termux:X11 Android companion app, then use Runtime Center → Desktop & sharing to install the XFCE and Termux-side packages.
+3. In Termux, run `termux-setup-storage` and grant shared-storage access. ArchMobile stages the bundled archive in `Downloads/ArchMobile` so Termux can read it.
+4. In Termux, configure `allow-external-apps=true` in `~/.termux/termux.properties`, then restart Termux.
+5. Open ArchMobile and grant its explicit **Run commands in Termux** permission.
+6. Launch Arch Linux. ArchMobile copies the bundled archive to Downloads, verifies its SHA-256 checksum, imports it locally into PRoot-Distro, initializes the Arch Linux ARM package-signing keys, then removes the temporary Downloads copy. No rootfs download is needed during first install.
+7. For the optional desktop, install the Termux:X11 Android companion app, then use Runtime Center → Desktop & sharing to install the XFCE and Termux-side packages.
 
-The root filesystem and Linux applications are downloaded after installation; they are **not bundled inside the APK**. The APK is therefore much smaller than the installed Linux environment. Keep ArchMobile and Termux installed in internal storage.
+The APK now contains the **complete official Arch Linux ARM64 base userspace archive**. Termux remains a separate Android app. XFCE, App Store applications, the optional x86_64 guest, and Box64 are additional components installed after the base OS. Keep ArchMobile and Termux in internal storage; allow at least 3 GB of free internal space for first import.
 
 ## Arch App Store
 
@@ -55,7 +56,7 @@ See `THIRD_PARTY_NOTICES.md` for licenses and exact pins.
 - Termux:X11 is optional and required for the XFCE path.
 - An internet connection and sufficient free internal storage are required for first-time setup and package installation.
 
-ArchMobile runs a Linux **userspace** on Android's existing kernel. It is not a virtual machine with an independent guest kernel, does not provide normal root or kernel-module access, and does not make all systemd services or Linux hardware drivers available. GPU acceleration is not guaranteed; rendering behavior depends on Android, the display server, and the device's graphics stack. Android may stop background Termux processes.
+ArchMobile runs a Linux **userspace** on Android's existing kernel. The bundled generic rootfs includes Arch Linux ARM's kernel package and files under `/boot`, but PRoot does not boot that kernel: Android's kernel continues to run the phone. It is not a virtual machine with an independent guest kernel, does not provide normal root or kernel-module access, and does not make all systemd services or Linux hardware drivers available. GPU acceleration is not guaranteed; rendering behavior depends on Android, the display server, and the device's graphics stack. Android may stop background Termux processes.
 
 Workspace Checkpoints preserve supported terminal workspace state, not arbitrary process memory or the XFCE desktop. Project Vault defaults to local encrypted backups on the same device; it is not off-device disaster recovery. Keep a separate copy of your vault password and important backups.
 

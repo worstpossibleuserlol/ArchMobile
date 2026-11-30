@@ -24,3 +24,6 @@ The cumulative proposal remains reviewable as draft PR #2. The session-manager b
 
 
 - `integration/arch-app-store` — adds a curated ARM64-aware Arch App Store, configured-repository search, installed-app browser, pacman-backed install/remove operations, Android menu integration, documentation and mocked package/architecture safety tests. Stacked on `integration/project-vault`.
+
+
+- `release/bundled-arch-rootfs` — packages the official, PGP-verified Arch Linux ARM64 generic base root filesystem inside `ArchMobile_Linux.apk`; MainActivity stages it to Android Downloads and the Termux runtime imports it locally into PRoot-Distro. Based on the cumulative `main` branch, which already contains the runtime, desktop, QEMU/Box64, recovery, Workspace Checkpoints, Project Vault, and Arch App Store integrations.

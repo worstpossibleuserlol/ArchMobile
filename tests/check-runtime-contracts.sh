@@ -14,7 +14,7 @@ activity="$root/app/src/main/java/com/worstpossibleuserlol/archmobile/MainActivi
 manifest="$root/app/src/main/AndroidManifest.xml"
 
 grep -Fq 'ArchLinuxARM-aarch64-latest.tar.gz' "$prep"
-grep -Fq 'gzip -t "$archive"' "$prep"
+grep -Fq 'gzip -t "$ROOTFS_ARCHIVE"' "$prep"
 grep -Fq 'proot-distro install --name "$CONTAINER_NAME" --architecture aarch64' "$prep"
 grep -Fq 'flock -n 8' "$prep"
 grep -Fq 'proot-distro ps' "$prep"

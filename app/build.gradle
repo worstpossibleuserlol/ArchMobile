@@ -18,4 +18,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    // The bundled root filesystem is already gzip-compressed; do not recompress it in the APK.
+    androidResources {
+        noCompress += ["gz"]
+    }
 }

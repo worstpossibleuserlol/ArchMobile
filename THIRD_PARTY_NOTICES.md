@@ -42,3 +42,8 @@ ArchMobile does not copy these plugin repositories into its own source tree. The
 Project Vault integration (official upstream binary, downloaded at install time and not copied into the repository):
 
 - [Restic](https://github.com/restic/restic) — BSD-2-Clause — official `restic_0.20.0_linux_arm64.bz2` release asset. The Project Vault installer verifies SHA-256 `1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef` before decompression and installation.
+
+
+Bundled operating-system image:
+
+- [Arch Linux ARM Generic AArch64 root filesystem](https://archlinuxarm.org/platforms/armv8/generic) — the official generic AArch64 base userspace tarball is fetched and signature-verified during the APK build, then embedded as an application asset. The detached signature is checked against the Arch Linux ARM signing key fingerprint `68B3537F39A313B3E574D06777193F152BDBE6A6`. The archive contains many separately licensed packages; consult the package metadata and corresponding upstream licenses for individual components. The bundled image is the base userspace; ArchMobile does not boot the included kernel package.

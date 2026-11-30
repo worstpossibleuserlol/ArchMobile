@@ -40,6 +40,9 @@ jobs:
       - name: Test Arch App Store package filtering and transaction safety
         run: bash tests/test-arch-app-store.sh
 
+      - name: Test bundled Arch Linux rootfs import and integrity
+        run: bash tests/test-bundled-rootfs.sh
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
