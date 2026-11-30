@@ -10,7 +10,7 @@ Before the APK is compiled, CI:
 4. Checks the gzip stream and enforces a 1.5 GB maximum compressed archive size.
 5. Copies the archive, detached signature, SHA-256 manifest, and provenance record into the APK assets.
 
-The build outputs **`ArchMobile_Linux.apk`** plus a SHA-256 sidecar as a GitHub Actions artifact. The APK is debug-signed. It includes the official Arch Linux ARM64 base userspace archive, but not Termux or Termux:X11; those remain separate Android applications.
+The build outputs **`ArchMobile_Linux.apk`**, a SHA-256 sidecar, and rootfs provenance. Because the complete APK exceeds the per-artifact download limit, CI splits it into numbered 300 MiB chunks and uploads each chunk as a separate GitHub Actions artifact. Download all chunks (part 00, 01, 02, and any later parts), place them in one directory, and run `cat ArchMobile_Linux.apk.part-* > ArchMobile_Linux.apk` in Termux or a Linux shell. Then verify it with `sha256sum -c ArchMobile_Linux.apk.sha256`. The APK is debug-signed. It includes the official Arch Linux ARM64 base userspace archive, but not Termux or Termux:X11; those remain separate Android applications.
 
 ## First install
 
