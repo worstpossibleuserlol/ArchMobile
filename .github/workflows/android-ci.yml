@@ -189,7 +189,7 @@ jobs:
       - name: Verify bundled rootfs build inputs
         run: |
           test -s app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs
-          test -s app/src/main/assets/rootfs/ArchLinuxARM-aarch64-latest.tar.gz.sig
+          test -s app/src/main/assets/rootfs/ArchLinuxARM-aarch64-source.tar.gz.sig
           test -s app/src/main/assets/rootfs/manifest.sha256
           test -s app/src/main/assets/rootfs/provenance.txt
           (cd app/src/main/assets/rootfs && sha256sum -c manifest.sha256)

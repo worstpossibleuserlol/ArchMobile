@@ -93,3 +93,6 @@ grep -Fq 'Package signature verification remains enabled' "$script"
 
 grep -Fq 'sudo mount --bind "$rootfs" "$rootfs"' "$workflow"
 grep -Fq 'sudo umount "$rootfs" 2>/dev/null || true' "$workflow"
+
+grep -Fq 'ArchLinuxARM-aarch64-source.tar.gz.sig' "$root/.github/workflows/android-ci.yml"
+! grep -Fq 'ArchLinuxARM-aarch64-latest.tar.gz.sig' "$root/.github/workflows/android-ci.yml"
