@@ -2,7 +2,7 @@ name: ArchMobile CI
 
 on:
   push:
-    branches: ["main", "integration/**"]
+    branches: ["main", "integration/**", "release/**"]
   pull_request:
 
 permissions:
@@ -103,7 +103,7 @@ jobs:
           sudo sed -i '/CheckSpace/d' "$rootfs/etc/pacman.conf"
 
           sudo chroot "$rootfs" /bin/bash -c '
-            set -Eeuo pipefail'
+            set -Eeuo pipefail
             export HOME=/root
             pacman-key --init
             pacman-key --populate archlinuxarm
@@ -271,7 +271,7 @@ jobs:
             exit 1
           }
           (( apk_bytes < 2250000000 )) || {
-            echo "ArchMobile APK is over the 1.5 GB packaging guardrail; expand artifact parts before release." >&2
+            echo "ArchMobile APK is over the 2.25 GB packaging guardrail; expand artifact parts before release." >&2
             exit 1
           }
           unzip -l ArchMobile_Linux.apk | grep 'assets/rootfs/ArchLinuxARM-aarch64-latest.rootfs'
