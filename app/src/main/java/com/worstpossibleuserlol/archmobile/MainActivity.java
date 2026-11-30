@@ -61,6 +61,9 @@ public final class MainActivity extends Activity {
     private static final String ROOTFS_RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/ArchMobile/";
     private static final String ROOTFS_EXPORT_KEY = "bundled_rootfs_sha256";
     private static final String ROOTFS_IMPORTED_KEY = "bundled_rootfs_imported";
+    private static final String OFFLINE_PACKAGES_ARCHIVE = "ArchMobile_Offline_Packages.pkgset";
+    private static final String OFFLINE_PACKAGES_SIDECAR = OFFLINE_PACKAGES_ARCHIVE + ".sha256";
+    private static final String OFFLINE_PACKAGES_EXPORT_KEY = "offline_packages_sha256";
 
     private static final String PATH = "com.termux.RUN_COMMAND_PATH";
     private static final String ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS";
@@ -254,7 +257,7 @@ public final class MainActivity extends Activity {
         if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) {
             setStatus("Checking installed Arch Linux…",
                     "The bundled base system is already imported. Checking the Termux runtime.");
-            dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+            prepareOfflinePackages(() -> dispatchScript("79-prepare-archmobile.sh", "prepare", true));
         } else {
             prepareBundledRootfs();
         }
@@ -298,16 +301,60 @@ public final class MainActivity extends Activity {
                             null);
                     preferences.edit().putString(ROOTFS_EXPORT_KEY, expectedSha256).commit();
                 }
-                runOnUiThread(() -> {
+                runOnUiThread(() -> prepareOfflinePackages(() -> {
                     setStatus("Importing bundled Arch Linux…",
-                            "The official ARM64 root filesystem is staged. Termux will import it locally.");
+                            "The official ARM64 root filesystem and offline package suite are staged. Termux will import them locally.");
                     dispatchScript("79-prepare-archmobile.sh", "prepare", true);
-                });
+                }));
             } catch (Exception error) {
                 runOnUiThread(() -> showFailure("Could not stage bundled Arch Linux",
                         message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry."));
             }
         }, "ArchMobile-rootfs-export").start();
+    }
+
+    private void prepareOfflinePackages(Runnable onReady) {
+        runOnUiThread(() -> setStatus("Preparing offline Arch packages…",
+                "Staging the signed desktop, creative, media, and developer packages for first launch."));
+        new Thread(() -> {
+            try {
+                String manifest = new String(readRootfsAsset("offline-packages.sha256"),
+                        java.nio.charset.StandardCharsets.UTF_8).trim();
+                Matcher matcher = Pattern.compile("^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
+                        .matcher(manifest);
+                if (!matcher.matches() || !OFFLINE_PACKAGES_ARCHIVE.equals(matcher.group(2))) {
+                    throw new IOException("The bundled offline package manifest is invalid.");
+                }
+                String expectedSha256 = matcher.group(1);
+                android.content.SharedPreferences preferences =
+                        getSharedPreferences(PREFS, MODE_PRIVATE);
+                boolean staged = expectedSha256.equals(
+                        preferences.getString(OFFLINE_PACKAGES_EXPORT_KEY, ""))
+                        && downloadExists(OFFLINE_PACKAGES_ARCHIVE)
+                        && downloadExists(OFFLINE_PACKAGES_SIDECAR);
+                if (!staged) {
+                    deleteDownload(OFFLINE_PACKAGES_ARCHIVE);
+                    deleteDownload(OFFLINE_PACKAGES_SIDECAR);
+                    try (InputStream input = getAssets().open("rootfs/" + OFFLINE_PACKAGES_ARCHIVE)) {
+                        String actualSha256 = writeDownload(OFFLINE_PACKAGES_ARCHIVE,
+                                "application/octet-stream", input, expectedSha256);
+                        if (!expectedSha256.equals(actualSha256)) {
+                            deleteDownload(OFFLINE_PACKAGES_ARCHIVE);
+                            throw new IOException("The offline Arch package bundle failed its SHA-256 check.");
+                        }
+                    }
+                    String sidecar = expectedSha256 + "  " + OFFLINE_PACKAGES_ARCHIVE + "\n";
+                    writeDownload(OFFLINE_PACKAGES_SIDECAR, "text/plain",
+                            new ByteArrayInputStream(sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                            null);
+                    preferences.edit().putString(OFFLINE_PACKAGES_EXPORT_KEY, expectedSha256).commit();
+                }
+                runOnUiThread(onReady);
+            } catch (Exception error) {
+                runOnUiThread(() -> showFailure("Could not stage offline Arch packages",
+                        message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry."));
+            }
+        }, "ArchMobile-offline-package-export").start();
     }
 
     private boolean isStagedArchiveValid(String expectedSha256) throws Exception {
