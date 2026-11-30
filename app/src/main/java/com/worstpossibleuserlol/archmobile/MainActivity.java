@@ -244,7 +244,8 @@ public final class MainActivity extends Activity {
                 boolean staged = expectedSha256.equals(
                         preferences.getString(ROOTFS_EXPORT_KEY, ""))
                         && downloadExists(ROOTFS_ARCHIVE)
-                        && downloadExists(ROOTFS_SIDECAR);
+                        && downloadExists(ROOTFS_SIDECAR)
+                        && isStagedArchiveValid(expectedSha256);
                 if (!staged) {
                     deleteDownload(ROOTFS_ARCHIVE);
                     deleteDownload(ROOTFS_SIDECAR);
@@ -272,6 +273,31 @@ public final class MainActivity extends Activity {
                         message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry."));
             }
         }, "ArchMobile-rootfs-export").start();
+    }
+
+    private boolean isStagedArchiveValid(String expectedSha256) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        if (Build.VERSION.SDK_INT >= 29) {
+            Uri uri = findDownload(ROOTFS_ARCHIVE);
+            if (uri == null) return false;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) return false;
+                byte[] buffer = new byte[1024 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+            }
+        } else {
+            File file = new File(new File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "ArchMobile"), ROOTFS_ARCHIVE);
+            if (!file.isFile() || !file.canRead()) return false;
+            try (InputStream input = new java.io.FileInputStream(file)) {
+                byte[] buffer = new byte[1024 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+            }
+        }
+        return expectedSha256.equals(toHex(digest.digest()));
     }
 
     private Uri findDownload(String displayName) {

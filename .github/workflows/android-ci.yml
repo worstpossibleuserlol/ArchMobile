@@ -53,8 +53,8 @@ jobs:
           mkdir -p "$work" app/src/main/assets/rootfs
           archive="$work/ArchLinuxARM-aarch64-latest.tar.gz"
           signature="$work/ArchLinuxARM-aarch64-latest.tar.gz.sig"
-          base_url="http://os.archlinuxarm.org/os"
-          curl --proto '=http' --proto-redir '=http' --fail --location --retry 4 --connect-timeout 20 \
+          base_url="https://os.archlinuxarm.org/os"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 4 --connect-timeout 20 \
             --output "$archive" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz"
           curl --proto '=http' --proto-redir '=http' --fail --location --retry 4 --connect-timeout 20 \
             --output "$signature" "$base_url/ArchLinuxARM-aarch64-latest.tar.gz.sig"

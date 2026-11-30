@@ -24,7 +24,7 @@ The Android application is the launcher and control center. Termux provides the 
 6. Launch Arch Linux. ArchMobile copies the bundled archive to Downloads, verifies its SHA-256 checksum, imports it locally into PRoot-Distro, initializes the Arch Linux ARM package-signing keys, then removes the temporary Downloads copy. No rootfs download is needed during first install.
 7. For the optional desktop, install the Termux:X11 Android companion app, then use Runtime Center → Desktop & sharing to install the XFCE and Termux-side packages.
 
-The APK now contains the **complete official Arch Linux ARM64 base userspace archive**. Termux remains a separate Android app. XFCE, App Store applications, the optional x86_64 guest, and Box64 are additional components installed after the base OS. Keep ArchMobile and Termux in internal storage; allow at least 3 GB of free internal space for first import.
+The APK now contains the **complete official Arch Linux ARM64 base userspace archive**. Termux remains a separate Android app. XFCE, App Store applications, the optional x86_64 guest, and Box64 are additional components installed after the base OS. Keep ArchMobile and Termux in internal storage; allow at least 6 GB of free internal space for first import.
 
 ## Arch App Store
 
@@ -62,7 +62,7 @@ Workspace Checkpoints preserve supported terminal workspace state, not arbitrary
 
 ## Building
 
-GitHub Actions runs shell syntax, runtime-contract, mocked safety tests, and an Android debug APK build. Successful builds upload an installable artifact named **`ArchMobile_Linux.apk`**. The APK is a debug-signed CI build; the first-run Linux root filesystem is downloaded separately.
+GitHub Actions runs shell syntax, runtime-contract, mocked safety tests, and an Android debug APK build. Successful builds upload an installable artifact named **`ArchMobile_Linux.apk`**. The APK is a debug-signed CI build and contains the verified Arch Linux ARM64 base root filesystem. The archive is split into 75 MiB CI artifacts because of the large package size; rebuild it from the numbered parts before installing.
 
 To build locally with Java 17, Android SDK platform 36/build-tools 36.0.0, and Gradle 9.6.0:
 
