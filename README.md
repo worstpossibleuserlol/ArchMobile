@@ -2,11 +2,11 @@
 
 ArchMobile runs Arch Linux ARM64 on Android through userspace isolation with PRoot. It does not replace Android, reboot the device, or boot a separate Linux kernel.
 
-The Android application is the launcher and control center. Termux provides the host command environment, PRoot-Distro manages the Linux guest, and Arch Linux ARM supplies the Linux userspace.
+The Android application uses the supplied Arch logo as its launcher icon and a GitHub-sourced Lottie loading animation while preparing Linux. It is the launcher and control center. Termux provides the host command environment, PRoot-Distro manages the Linux guest, and Arch Linux ARM supplies the Linux userspace.
 
 ## What is included
 
-- **Arch Linux ARM64** — the primary Linux environment, installed on first launch from the official Arch Linux ARM generic AArch64 root filesystem.
+- **Arch Linux ARM64** — the primary Linux environment, bundled in the APK from the official Arch Linux ARM generic AArch64 root filesystem and imported locally on first launch.
 - **Terminal and desktop** — terminal-first operation, with optional XFCE + Thunar through Termux:X11.
 - **Arch App Store** — curated categories, live configured-repository search, installed-app browser, architecture checks, and Pacman-backed install/remove actions.
 - **Runtime Center** — runtime status, integrity checks, updates, recovery, safe cleanup, and full rootfs backup/restore/export.

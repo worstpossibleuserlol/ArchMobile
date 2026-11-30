@@ -47,3 +47,9 @@ Project Vault integration (official upstream binary, downloaded at install time 
 Bundled operating-system image:
 
 - [Arch Linux ARM Generic AArch64 root filesystem](https://archlinuxarm.org/platforms/armv8/generic) — the official generic AArch64 base userspace tarball is fetched and signature-verified during the APK build, then embedded as an application asset. The detached signature is checked against the Arch Linux ARM signing key fingerprint `68B3537F39A313B3E574D06777193F152BDBE6A6`. The archive contains many separately licensed packages; consult the package metadata and corresponding upstream licenses for individual components. The bundled image is the base userspace; ArchMobile does not boot the included kernel package.
+
+
+Loading animation and renderer:
+
+- [MohamedAbulgasem/LoadingOverlay](https://github.com/MohamedAbulgasem/LoadingOverlay), Apache-2.0, pinned to commit `2fec1bc911a89f7c2dd7ddfb2ead5a2bfa5c6fbd`. ArchMobile reuses its `lo_loading_spinner.json` Lottie animation asset. The status text and controls remain ArchMobile-specific.
+- [Airbnb Lottie for Android](https://github.com/airbnb/lottie-android), Apache-2.0, Maven artifact `com.airbnb.android:lottie:6.7.1`, renders the animation. The LoadingOverlay Apache-2.0 license text is included under `third_party/licenses/`.

@@ -19,6 +19,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import com.airbnb.lottie.LottieAnimationView;
+import com.airbnb.lottie.LottieDrawable;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -69,7 +72,7 @@ public final class MainActivity extends Activity {
 
     private TextView headline;
     private TextView detail;
-    private ProgressBar spinner;
+    private LottieAnimationView spinner;
     private Button retry;
     private Button openTermux;
     private Button stopSession;
@@ -91,6 +94,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (current.get() == this) current.clear();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (spinner != null) spinner.cancelAnimation();
         super.onDestroy();
     }
 
@@ -118,13 +122,36 @@ public final class MainActivity extends Activity {
         subtitleParams.topMargin = dp(8);
         root.addView(subtitle, subtitleParams);
 
-        spinner = new ProgressBar(this);
-        spinner.setIndeterminate(true);
-        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        // Apache-2.0 Lottie spinner adapted from MohamedAbulgasem/LoadingOverlay.
+        // Keep the native progress indicator visible until the animation has parsed.
+        FrameLayout spinnerFrame = new FrameLayout(this);
+        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(72), dp(72));
         spinParams.gravity = Gravity.CENTER_HORIZONTAL;
-        spinParams.topMargin = dp(44);
+        spinParams.topMargin = dp(32);
         spinParams.bottomMargin = dp(24);
-        root.addView(spinner, spinParams);
+        ProgressBar fallbackSpinner = new ProgressBar(this);
+        fallbackSpinner.setIndeterminate(true);
+        FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
+                dp(48), dp(48), Gravity.CENTER);
+        spinnerFrame.addView(fallbackSpinner, fallbackParams);
+        spinner = new LottieAnimationView(this);
+        spinner.setVisibility(View.GONE);
+        spinner.setRepeatCount(LottieDrawable.INFINITE);
+        spinner.setFailureListener(error -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            spinner.setVisibility(View.GONE);
+            fallbackSpinner.setVisibility(View.VISIBLE);
+        }));
+        spinner.addLottieOnCompositionLoadedListener(composition -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            fallbackSpinner.setVisibility(View.GONE);
+            spinner.setVisibility(View.VISIBLE);
+            spinner.playAnimation();
+        }));
+        spinner.setAnimation(R.raw.archmobile_loading);
+        spinnerFrame.addView(spinner,
+                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        root.addView(spinnerFrame, spinParams);
 
         headline = new TextView(this);
         headline.setText("Checking Android and Termux…");
@@ -238,7 +265,7 @@ public final class MainActivity extends Activity {
                 "Checking the included ARM64 filesystem and staging it for Termux.");
         new Thread(() -> {
             try {
-                String manifest = new String(readAsset("rootfs/manifest.sha256"),
+                String manifest = new String(readRootfsAsset("manifest.sha256"),
                         java.nio.charset.StandardCharsets.UTF_8).trim();
                 Matcher matcher = Pattern.compile("^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
                         .matcher(manifest);
@@ -951,6 +978,16 @@ public final class MainActivity extends Activity {
         setLoading(true);
         setStatus("Opening " + task.replace('-', ' ') + "…", "Starting the optional Linux environment.");
         dispatchScript(asset, task, false, false, null);
+    }
+
+    private byte[] readRootfsAsset(String name) throws IOException {
+        try (InputStream input = getAssets().open("rootfs/" + name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return output.toByteArray();
+        }
     }
 
     private byte[] readAsset(String name) throws IOException {

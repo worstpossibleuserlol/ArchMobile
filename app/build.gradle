@@ -23,4 +23,10 @@ android {
     androidResources {
         noCompress += ["gz"]
     }
+
+}
+
+dependencies {
+    // Render the Apache-2.0 loading animation sourced from LoadingOverlay.
+    implementation 'com.airbnb.android:lottie:6.7.1'
 }

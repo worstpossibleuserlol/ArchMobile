@@ -126,6 +126,18 @@ grep -Fq 'showArchAppStoreMenu' "$activity"
 grep -Fq '99-arch-app-store.sh' "$activity"
 [[ -s "$root/tests/test-arch-app-store.sh" ]]
 
+# Verify the packaged rootfs manifest is read from the rootfs asset namespace,
+# not the scripts namespace used by the script reader.
+grep -Fq 'readRootfsAsset("manifest.sha256")' "$activity"
+grep -Fq 'getAssets().open("rootfs/" + name)' "$activity"
+grep -Fq 'R.raw.archmobile_loading' "$activity"
+grep -Fq 'addLottieOnCompositionLoadedListener' "$activity"
+grep -Fq 'android:icon="@mipmap/ic_archmobile"' "$manifest"
+[[ -s "$root/app/src/main/res/raw/archmobile_loading.json" ]]
+[[ -s "$root/app/src/main/res/drawable/ic_archmobile_user_foreground.xml" ]]
+[[ -s "$root/app/src/main/res/mipmap-anydpi-v26/ic_archmobile.xml" ]]
+[[ -s "$root/third_party/licenses/LoadingOverlay-Apache-2.0.txt" ]]
+
 grep -Fq 'prepareBundledRootfs' "$activity"
 grep -Fq 'MediaStore.Downloads.EXTERNAL_CONTENT_URI' "$activity"
 grep -Fq 'ROOTFS_IMPORTED_KEY' "$activity"
