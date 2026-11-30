@@ -56,6 +56,7 @@ public final class MainActivity extends Activity {
     private static final String ROOTFS_SIDECAR = ROOTFS_ARCHIVE + ".sha256";
     private static final String ROOTFS_RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/ArchMobile/";
     private static final String ROOTFS_EXPORT_KEY = "bundled_rootfs_sha256";
+    private static final String ROOTFS_IMPORTED_KEY = "bundled_rootfs_imported";
 
     private static final String PATH = "com.termux.RUN_COMMAND_PATH";
     private static final String ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS";
@@ -222,7 +223,13 @@ public final class MainActivity extends Activity {
         }
         token = UUID.randomUUID().toString().replace("-", "");
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
-        prepareBundledRootfs();
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) {
+            setStatus("Checking installed Arch Linux…",
+                    "The bundled base system is already imported. Checking the Termux runtime.");
+            dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+        } else {
+            prepareBundledRootfs();
+        }
     }
 
     private void prepareBundledRootfs() {
@@ -1092,6 +1099,8 @@ public final class MainActivity extends Activity {
         }
         if ("prepare".equals(task)) {
             if (exitCode == 0) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(ROOTFS_IMPORTED_KEY, true).apply();
                 startLinuxSession();
             } else if (exitCode == 23) {
                 setLoading(false);
@@ -1106,8 +1115,13 @@ public final class MainActivity extends Activity {
                 diagnostics.setVisibility(View.VISIBLE);
                 runtimeCenter.setVisibility(View.VISIBLE);
             } else {
-                showFailure("Arch Linux preparation failed",
-                        nonEmpty(stderr, stdout, "The runtime exited with code " + exitCode + ". Run diagnostics."));
+                String preparationOutput = nonEmpty(stderr, stdout,
+                        "The runtime exited with code " + exitCode + ". Run diagnostics.");
+                if (preparationOutput.contains("bundled Arch Linux image is missing")) {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
+                }
+                showFailure("Arch Linux preparation failed", preparationOutput);
             }
         } else if ("session".equals(task)) {
             if (exitCode == 0) {

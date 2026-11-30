@@ -1,6 +1,6 @@
 # APK build and delivery
 
-The CI workflow verifies all source scripts and mocked safety tests, then downloads the official Arch Linux ARM generic AArch64 base rootfs and its detached PGP signature.
+The CI workflow verifies all source scripts and mocked safety tests, then downloads the official Arch Linux ARM generic AArch64 base rootfs and detached PGP signature from an HTTPS mirror. The pinned PGP signature authenticates the archive independently of the mirror.
 
 Before the APK is compiled, CI:
 

@@ -126,4 +126,10 @@ grep -Fq 'showArchAppStoreMenu' "$activity"
 grep -Fq '99-arch-app-store.sh' "$activity"
 [[ -s "$root/tests/test-arch-app-store.sh" ]]
 
+grep -Fq 'prepareBundledRootfs' "$activity"
+grep -Fq 'MediaStore.Downloads.EXTERNAL_CONTENT_URI' "$activity"
+grep -Fq 'ROOTFS_IMPORTED_KEY' "$activity"
+grep -Fq 'The bundled base system is already imported' "$activity"
+[[ -s "$root/tests/test-bundled-rootfs.sh" ]]
+
 echo "ArchMobile runtime integration contracts passed."
