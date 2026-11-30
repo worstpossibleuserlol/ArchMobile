@@ -74,3 +74,11 @@ grep -Fq 'getAssets().open("rootfs/" + ROOTFS_ASSET)' "$main_activity"
 grep -Fq '!ROOTFS_ASSET.equals(matcher.group(2))' "$main_activity"
 
 echo "Bundled Arch Linux rootfs import and integrity tests passed."
+
+workflow="$root/.github/workflows/android-ci.yml"
+grep -Fq 'qemu-user-static' "$workflow"
+grep -Fq 'xfce4 thunar git python base-devel cmake ninja' "$workflow"
+grep -Fq 'firefox libreoffice-fresh' "$workflow"
+grep -Fq 'apk_bytes < 1000000000' "$workflow"
+grep -Fq 'bundled-package-count' "$workflow"
+echo "Full workstation bundle build-contract tests passed."
