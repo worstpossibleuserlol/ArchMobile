@@ -17,3 +17,5 @@ The cumulative proposal remains reviewable as draft PR #2. The session-manager b
 
 
 - `integration/runtime-recovery` — adds an optional Runtime Recovery & Repair menu: read-only runtime inspection, safe retry of interrupted first-boot initialization, stale download staging cleanup, and mocked safety tests. It is stacked on `integration/session-manager` and does not replace the automatic loading-screen launch flow.
+
+- `integration/workspace-checkpoints` — adds tmux-based local terminal workspace checkpoints using pinned tmux-resurrect and tmux-continuum upstream commits, periodic/manual saves, opt-in scrollback capture, and Android Runtime Center controls. Stacked on `integration/runtime-recovery`.

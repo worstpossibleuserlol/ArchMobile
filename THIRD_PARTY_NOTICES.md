@@ -28,3 +28,12 @@ The session-manager branch also uses these upstream interfaces without copying u
 - PRoot-Distro session registry — documented ps and kill commands for reading active sessions and stopping a selected tracked guest process tree: https://github.com/termux/proot-distro
 
 Termux 0.109 or newer is required for the command-result callback. Users configure allow-external-apps in Termux themselves. These integrations do not relicense Termux or PRoot-Distro and do not copy their application code into ArchMobile.
+
+
+Workspace checkpoint integrations (external source fetched at pinned commits during installation, not copied into the ArchMobile repository):
+
+- [tmux](https://github.com/tmux/tmux) — ISC — installed from the Arch Linux package repository.
+- [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) — MIT — installed from upstream commit `cff343cf9e81983d3da0c8562b01616f12e8d548`.
+- [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) — MIT — installed from upstream commit `0698e8f4b17d6454c71bf5212895ec055c578da0`.
+
+ArchMobile does not copy these plugin repositories into its own source tree. The installer verifies both remote URLs and exact commit IDs before activation.

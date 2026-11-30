@@ -287,7 +287,7 @@ public final class MainActivity extends Activity {
 
     private void showRuntimeCenter() {
         String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
-                "Compatibility", "Performance", "Install terminal tools", "Recovery & repair"};
+                "Compatibility", "Performance", "Install terminal tools", "Recovery & repair", "Workspace checkpoints"};
         new AlertDialog.Builder(this).setTitle("ArchMobile Runtime Center")
                 .setItems(sections, (dialog, which) -> {
                     switch (which) {
@@ -298,10 +298,49 @@ public final class MainActivity extends Activity {
                         case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
                         case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
                         case 6: showRecoveryMenu(); break;
+                        case 7: showWorkspaceMenu(); break;
                     }
                 }).setNegativeButton("Close", null).show();
     }
 
+
+
+    private void showWorkspaceMenu() {
+        String[] items = {"Install / enable workspace checkpoints", "Save workspace now",
+                "Restore saved workspace", "Workspace status",
+                "Enable terminal scrollback capture", "Disable terminal scrollback capture"};
+        new AlertDialog.Builder(this).setTitle("Workspace Checkpoints")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        new AlertDialog.Builder(this).setTitle("Enable workspace checkpoints?")
+                                .setMessage("ArchMobile will install tmux and two pinned open-source plugins in Arch Linux. Close the current plain terminal and relaunch ArchMobile afterward. Automatic saves run every 15 minutes.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Install", (d, w) ->
+                                        runMaintenance("97-workspace-checkpoints.sh", "install", true, "workspace-install", true))
+                                .show();
+                    } else if (which == 1) {
+                        runMaintenance("97-workspace-checkpoints.sh", "save", true, "workspace-save", true);
+                    } else if (which == 2) {
+                        new AlertDialog.Builder(this).setTitle("Restore saved workspace?")
+                                .setMessage("tmux-resurrect restores saved terminal sessions, layouts, working directories and supported commands. It does not restore the live memory of programs. Existing panes are handled by the upstream restore tool.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Restore", (d, w) ->
+                                        runMaintenance("97-workspace-checkpoints.sh", "restore", true, "workspace-restore", true))
+                                .show();
+                    } else if (which == 3) {
+                        runMaintenance("97-workspace-checkpoints.sh", "status", true, "workspace-status", true);
+                    } else if (which == 4) {
+                        new AlertDialog.Builder(this).setTitle("Enable scrollback capture?")
+                                .setMessage("Future checkpoints can include terminal scrollback. This may contain passwords, private messages, or tokens shown in the terminal. Checkpoints stay in Termux's local Arch home folder with restrictive file permissions.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Enable", (d, w) ->
+                                        runMaintenance("97-workspace-checkpoints.sh", "capture-on", true, "workspace-capture-on", true))
+                                .show();
+                    } else {
+                        runMaintenance("97-workspace-checkpoints.sh", "capture-off", true, "workspace-capture-off", true);
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
 
     private void showRecoveryMenu() {
         String[] items = {"Inspect runtime and interrupted setup", "Repair interrupted first boot",

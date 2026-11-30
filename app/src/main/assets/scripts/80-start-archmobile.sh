@@ -182,4 +182,8 @@ if [[ "$desktop_ready" -eq 1 ]]; then
 fi
 
 notify starting-session "Opening the Arch Linux ARM64 terminal."
-run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}"
+if proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc 'test -x "$HOME/.local/bin/archmobile-workspace-launch"'; then
+  run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}" -- /bin/bash -lc 'exec "$HOME/.local/bin/archmobile-workspace-launch"'
+else
+  run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}"
+fi

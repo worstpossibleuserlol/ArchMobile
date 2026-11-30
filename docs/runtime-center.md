@@ -54,3 +54,17 @@ The Recovery & Repair menu can inspect PRoot-Distro registration, essential gues
 - **Clean abandoned downloads** removes only ArchMobile's matching temporary rootfs staging directories older than 24 hours. Recent staging directories and the installed rootfs are preserved.
 
 All recovery actions acquire the same preparation and session locks and check PRoot-Distro's active-session registry. If essential guest files are missing, the tool stops and preserves the rootfs for manual diagnostics rather than automatically uninstalling or replacing it. A missing container is handled by the normal Retry launch flow. This feature does not promise automatic repair of arbitrary filesystem corruption or a failed PRoot-Distro import.
+
+
+## Workspace Checkpoints (terminal sessions)
+
+Workspace Checkpoints use two external MIT-licensed projects, installed from pinned upstream Git commits into the Arch guest:
+
+- [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) saves tmux sessions, windows, panes, layouts, working directories, selected process commands, and optionally pane contents.
+- [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) triggers automatic saves every 15 minutes and restores the last saved tmux environment when the tmux server starts.
+
+After installation, close the existing plain terminal and relaunch ArchMobile. The terminal starts inside the `archmobile` tmux session. Manual shortcuts are **Ctrl-b, then Ctrl-s** to save and **Ctrl-b, then Ctrl-r** to restore. The Runtime Center can also request save/restore while the tmux server is active. Checkpoints live locally under `~/.tmux/resurrect`; no cloud upload is performed.
+
+Pane scrollback capture is off by default because terminal output may include private text, passwords, or tokens. The Runtime Center can enable it after a warning. Checkpoint files are created with restrictive permissions. Avoid displaying secrets in terminal panes, especially when scrollback capture is enabled.
+
+This is a **workspace checkpoint**, not a VM snapshot: it does not freeze RAM, pause arbitrary processes, or preserve GPU/application memory. Only supported programs/strategies can be relaunched; other work must be saved by the application itself. Files currently being edited are not rolled back to a historical copy by these plugins. The optional XFCE desktop and its GUI application state are not checkpointed. Android can still stop Termux; the most recent automatic save may be up to 15 minutes old, so use the manual save shortcut before important work or closing the app.
