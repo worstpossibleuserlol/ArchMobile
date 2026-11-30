@@ -104,3 +104,6 @@ grep -Fq 'for binary in pacman xfce4-session thunar git python gcc cmake ninja' 
 grep -Fq 'apk_bytes >= 4000000000' "$workflow"
 grep -Fq 'split -b 200M' "$workflow"
 grep -Fq 'part_count <= 20' "$workflow"
+
+grep -Fq 'sudo chown 0:0 "$rootfs"' "$workflow"
+grep -Fq 'sudo chmod 0755 "$rootfs"' "$workflow"

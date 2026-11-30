@@ -78,6 +78,10 @@ jobs:
           rootfs="$work/rootfs"
           mkdir -p "$rootfs"
           sudo tar --numeric-owner -xzf "$archive" -C "$rootfs"
+          # The staging directory is created by the runner account; normalize
+          # guest root ownership before pacman and systemd package hooks run.
+          sudo chown 0:0 "$rootfs"
+          sudo chmod 0755 "$rootfs"
 
           # Supply the runner's resolver only while the chroot fetches packages.
           # Restore the original Arch resolver before the image is recompressed.
