@@ -88,3 +88,28 @@ Restoring a file or folder always writes into `~/ArchMobileProjectVault/Restores
 The repository is local to this device by default. It is useful for accidental edits/deletions, but it is not protection against losing the phone or its storage. Restic's repository is encrypted; the password file is local for unattended snapshots. Keep a separate copy of the password and copy/export the repository to separate storage for off-device protection. Cloud and remote backends are not configured by this feature. Snapshot retention is manual; ArchMobile does not automatically forget or prune old snapshots.
 
 Automatic backups use the same backup lock as manual snapshots to prevent overlapping Restic writes. Repository verification is available as a manual Runtime Center action. Snapshot and restore behavior should still be tested on a physical Android device before relying on it for important data.
+
+
+## Arch App Store
+
+Arch App Store is an Android-controlled catalogue and package browser for the Arch Linux ARM64 guest. It reads the guest's configured Arch Linux ARM sync databases through Pacman rather than downloading application binaries from a separate store.
+
+The curated catalogue includes:
+
+- **Office & productivity:** LibreOffice.
+- **Graphics & design:** GIMP, Inkscape, Krita, Blender.
+- **Video & audio:** VLC, MPV, Audacity.
+- **Internet:** Firefox and Chromium.
+- **Development:** Geany, Neovim, GCC, Python, Rust, Node.js and Git.
+- **File management:** Thunar, PCManFM and Ark.
+- **Terminal & system tools:** Alacritty, tmux, btop, htop, Fastfetch, fzf, bat and nnn.
+- **Desktop environments:** XFCE, LXQt and MATE package groups, plus Xfce Terminal.
+- **Fonts & accessibility:** Noto, DejaVu and Liberation fonts, plus Orca.
+
+The catalogue is intentionally curated, while repository search can find other packages in the currently configured Arch Linux ARM package databases. Every displayed package is checked against Pacman's metadata; only `aarch64` and architecture-independent (`any`) packages are marked installable. A package group is shown separately from a single package. Availability can change as Arch Linux ARM updates its repositories, so the runtime check is authoritative.
+
+Installing an application runs `pacman -Syu --needed PACKAGE`, which performs a full system upgrade and installs the selected package in the same transaction. It does not use an unsafe sync-only partial-upgrade flow. Pacman shows the transaction and asks for confirmation in the Termux session. Removing a package uses `pacman -Rns PACKAGE` and also requires review of Pacman's proposed removal list. Desktop environment groups are install-only from this catalogue; remove their individual packages through Pacman if needed.
+
+The store does not install from the AUR or execute PKGBUILD scripts. Package-file import is not enabled. Repository search is restricted to the guest's configured repositories and does not claim to cover AUR packages. Searching depends on the existing sync databases; use the store's full-system-upgrade action to refresh package databases safely.
+
+The Android UI lists curated catalogue results, installed applications, and repository search results. Package state is checked in the Arch guest when the list is requested. The package database may be stale until the next full system upgrade. App availability does not guarantee that a graphical program will work in PRoot: GUI software normally needs a working XFCE/Termux:X11 desktop, and applications may have additional Android, memory, display, or hardware limitations. The store does not claim GPU acceleration or device-specific compatibility.

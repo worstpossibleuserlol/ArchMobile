@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -21,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -230,11 +232,20 @@ public final class MainActivity extends Activity {
     }
 
     private void dispatchScript(String asset, String task, boolean background, boolean guest, String action) {
+        dispatchScript(asset, task, background, guest, action, null);
+    }
+
+    private void dispatchScript(String asset, String task, boolean background, boolean guest,
+                                String action, String storeValue) {
         try {
             if (action != null && !action.matches("[a-z0-9-]+")) throw new IOException("Invalid runtime action.");
+            if (storeValue != null && !storeValue.matches("[A-Za-z0-9@._+ -]{1,80}")) {
+                throw new IOException("Invalid App Store search or package value.");
+            }
             String encoded = android.util.Base64.encodeToString(readAsset(asset), android.util.Base64.NO_WRAP);
             String command = "ARCHMOBILE_STATUS_TOKEN='" + token + "'; export ARCHMOBILE_STATUS_TOKEN; ";
             if (action != null) command += "ARCHMOBILE_ACTION='" + action + "'; export ARCHMOBILE_ACTION; ";
+            if (storeValue != null) command += "ARCHMOBILE_STORE_VALUE='" + storeValue + "'; export ARCHMOBILE_STORE_VALUE; ";
             command += "printf '%s' '" + encoded + "' | base64 -d | "
                     + (guest ? "proot-distro login archmobile -- /bin/bash -s" : "bash");
             Intent commandIntent = new Intent(RUN_ACTION);
@@ -287,7 +298,8 @@ public final class MainActivity extends Activity {
 
     private void showRuntimeCenter() {
         String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
-                "Compatibility", "Performance", "Install terminal tools", "Recovery & repair", "Workspace checkpoints", "Project Vault"};
+                "Compatibility", "Performance", "Install terminal tools", "Recovery & repair",
+                "Workspace checkpoints", "Project Vault", "Arch App Store"};
         new AlertDialog.Builder(this).setTitle("ArchMobile Runtime Center")
                 .setItems(sections, (dialog, which) -> {
                     switch (which) {
@@ -300,12 +312,183 @@ public final class MainActivity extends Activity {
                         case 6: showRecoveryMenu(); break;
                         case 7: showWorkspaceMenu(); break;
                         case 8: showProjectVaultMenu(); break;
+                        case 9: showArchAppStoreMenu(); break;
                     }
                 }).setNegativeButton("Close", null).show();
     }
 
 
 
+
+    private static final class AppStoreEntry {
+        final String category;
+        final String packageName;
+        final String name;
+        final String state;
+        final String version;
+        final String description;
+        final String type;
+
+        AppStoreEntry(String category, String packageName, String name, String state,
+                      String version, String description, String type) {
+            this.category = category;
+            this.packageName = packageName;
+            this.name = name;
+            this.state = state;
+            this.version = version;
+            this.description = description;
+            this.type = type;
+        }
+
+        boolean installed() {
+            return "installed".equals(state) || "installed-offline".equals(state);
+        }
+
+        boolean installable() {
+            return "available".equals(state) || "installed".equals(state)
+                    || "group-available".equals(state);
+        }
+    }
+
+    private void showArchAppStoreMenu() {
+        String[] sections = {
+                "Browse all curated applications",
+                "Office & productivity",
+                "Graphics & design",
+                "Video & audio",
+                "Internet & browsers",
+                "Development",
+                "File managers",
+                "Terminal & system tools",
+                "Desktop environments",
+                "Fonts & accessibility",
+                "Search Arch Linux ARM repositories",
+                "Installed applications",
+                "Update Arch Linux & refresh catalog"
+        };
+        String[] categories = {"all", "office", "graphics", "media", "internet",
+                "development", "files", "terminal", "desktop", "fonts"};
+        new AlertDialog.Builder(this).setTitle("Arch App Store · ARM64")
+                .setItems(sections, (dialog, which) -> {
+                    if (which < categories.length) {
+                        runArchAppStoreAction("list", categories[which],
+                                "list-" + categories[which], true);
+                    } else if (which == 10) {
+                        showArchAppStoreSearch();
+                    } else if (which == 11) {
+                        runArchAppStoreAction("installed", null, "installed", true);
+                    } else {
+                        new AlertDialog.Builder(this).setTitle("Update Arch Linux?")
+                                .setMessage("This runs a complete pacman system upgrade (pacman -Syu) to refresh package databases safely. It may update many installed packages. Review all package changes before confirming.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Review update", (d, w) ->
+                                        runArchAppStoreAction("upgrade", null, "upgrade", false))
+                                .show();
+                    }
+                }).setNegativeButton("Back", (dialog, which) -> showRuntimeCenter()).show();
+    }
+
+    private void showArchAppStoreSearch() {
+        EditText query = new EditText(this);
+        query.setSingleLine(true);
+        query.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        query.setHint("Package name or description");
+        new AlertDialog.Builder(this).setTitle("Search ARM64 repositories")
+                .setMessage("Searches the configured Arch Linux ARM package databases. A current package database is required.")
+                .setView(query)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Search", (dialog, which) -> {
+                    String value = query.getText().toString().trim();
+                    if (value.isEmpty() || value.length() > 64
+                            || !value.matches("[A-Za-z0-9._+ -]+")) {
+                        Toast.makeText(this, "Use 1–64 letters, numbers, spaces, dots, underscores, plus signs or hyphens.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    runArchAppStoreAction("search", value, "search", true);
+                }).show();
+    }
+
+    private void runArchAppStoreAction(String action, String value, String task, boolean background) {
+        token = UUID.randomUUID().toString().replace("-", "");
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
+        setLoading(true);
+        setStatus("Arch App Store · " + task.replace('-', ' '),
+                "Querying the Arch Linux ARM64 package database through pacman.");
+        dispatchScript("99-arch-app-store.sh", "maintenance-app-store-" + task,
+                background, false, action, value);
+    }
+
+    private void showArchAppStoreResults(String output, String task) {
+        ArrayList<AppStoreEntry> entries = new ArrayList<>();
+        if (output != null) {
+            for (String line : output.split("\\R")) {
+                if (!line.startsWith("APP\t")) continue;
+                String[] fields = line.split("\\t", -1);
+                if (fields.length < 8) continue;
+                entries.add(new AppStoreEntry(fields[1], fields[2], fields[3],
+                        fields[4], fields[5], fields[6], fields[7]));
+            }
+        }
+        String title = task != null && task.contains("installed")
+                ? "Installed applications" : "Arch App Store results";
+        if (entries.isEmpty()) {
+            String message = output == null || output.trim().isEmpty()
+                    ? "No package results were returned. Update Arch Linux and try again."
+                    : output.length() > 9000 ? output.substring(0, 9000) + "\n… output truncated …" : output;
+            new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+                    .setPositiveButton("Back to App Store", (dialog, which) -> showArchAppStoreMenu())
+                    .setNegativeButton("Close", null).show();
+            return;
+        }
+        String[] labels = new String[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            AppStoreEntry entry = entries.get(i);
+            String state = entry.state.replace('-', ' ');
+            labels[i] = entry.name + "  ·  " + state
+                    + (entry.version.isEmpty() ? "" : "  ·  " + entry.version);
+        }
+        new AlertDialog.Builder(this).setTitle(title)
+                .setItems(labels, (dialog, which) -> showArchAppStoreDetails(entries.get(which)))
+                .setNegativeButton("Back", (dialog, which) -> showArchAppStoreMenu()).show();
+    }
+
+    private void showArchAppStoreDetails(AppStoreEntry entry) {
+        String state = entry.state.replace('-', ' ');
+        String message = "Package: " + entry.packageName
+                + "\nCategory: " + entry.category
+                + "\nStatus: " + state
+                + (entry.version.isEmpty() ? "" : "\nVersion: " + entry.version)
+                + "\n\n" + entry.description
+                + "\\n\\nPackages are checked against the guest's configured ARM64 repositories. "
+                + "Graphical applications require a working desktop display; install XFCE + Termux:X11 from Desktop & sharing first. "
+                + "Some applications may still be incompatible with Android/PRoot.";
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(entry.name)
+                .setMessage(message).setNegativeButton("Close", null);
+        if (entry.installable()) {
+            builder.setPositiveButton(entry.type.equals("group") ? "Install group"
+                    : entry.installed() ? "Install / upgrade" : "Install",
+                    (dialog, which) -> new AlertDialog.Builder(this)
+                            .setTitle("Install " + entry.name + "?")
+                            .setMessage("Arch App Store will run a full system upgrade together with this install. Pacman will show the complete package, dependency and disk-space transaction. Review it before confirming. Do not interrupt pacman while it is changing packages.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Continue", (d, w) ->
+                                    runArchAppStoreAction("install", entry.packageName,
+                                            "install", false))
+                            .show());
+        }
+        if (entry.installed() && "package".equals(entry.type)) {
+            builder.setNeutralButton("Remove", (dialog, which) ->
+                    new AlertDialog.Builder(this).setTitle("Remove " + entry.name + "?")
+                            .setMessage("Pacman will remove the selected package and dependencies no longer required. Review the removal list before confirming.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Review removal", (d, w) ->
+                                    runArchAppStoreAction("remove", entry.packageName,
+                                            "remove", false))
+                            .show());
+        }
+        builder.show();
+    }
 
     private void runProjectVaultAction(String action, String task, boolean interactive) {
         runMaintenance("98-project-vault.sh", action, !interactive, "project-vault-" + task, true);
@@ -729,6 +912,13 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("Close", null).show();
             retry.setVisibility(View.VISIBLE);
             runtimeCenter.setVisibility(View.VISIBLE);
+        } else if (task != null && (task.startsWith("maintenance-app-store-list-")
+                || task.equals("maintenance-app-store-search")
+                || task.equals("maintenance-app-store-installed"))) {
+            setLoading(false);
+            setStatus("Arch App Store results ready", "Select an application to inspect its package details.");
+            runtimeCenter.setVisibility(View.VISIBLE);
+            showArchAppStoreResults(nonEmpty(stdout, stderr, ""), task);
         } else if (task != null && task.startsWith("maintenance-")) {
             setLoading(false);
             boolean success = exitCode == 0;

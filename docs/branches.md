@@ -21,3 +21,6 @@ The cumulative proposal remains reviewable as draft PR #2. The session-manager b
 - `integration/workspace-checkpoints` — adds tmux-based local terminal workspace checkpoints using pinned tmux-resurrect and tmux-continuum upstream commits, periodic/manual saves, opt-in scrollback capture, and Android Runtime Center controls. Stacked on `integration/runtime-recovery`.
 
 - `integration/project-vault` — adds encrypted, deduplicated Restic project snapshots, selected folder sources, staged restores, a 30-minute runtime scheduler, Runtime Center controls, and CI tests. Stacked on `integration/workspace-checkpoints`.
+
+
+- `integration/arch-app-store` — adds a curated ARM64-aware Arch App Store, configured-repository search, installed-app browser, pacman-backed install/remove operations, Android menu integration, documentation and mocked package/architecture safety tests. Stacked on `integration/project-vault`.

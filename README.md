@@ -53,3 +53,8 @@ GitHub Actions checks shell syntax, runtime contracts, session-shutdown safety t
 ## Branches
 
 See docs/branches.md. The cumulative runtime work is staged for review; main is not modified by this branch.
+
+
+## Arch App Store
+
+Browse selected Arch Linux ARM64 applications, search configured repositories, inspect installed apps, and install or remove software through Pacman. The catalogue checks package architecture in the guest and uses full system upgrades rather than partial package database updates.

@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh)
 for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done
@@ -116,5 +116,14 @@ grep -Fq 'project-vault-scheduler' "$start"
 grep -Fq 'showProjectVaultMenu' "$activity"
 grep -Fq '98-project-vault.sh' "$activity"
 [[ -s "$root/tests/test-project-vault.sh" ]]
+
+store="$scripts/99-arch-app-store.sh"
+grep -Fq 'pacman -Syu --needed' "$store"
+grep -Fq 'pacman -Rns' "$store"
+grep -Fq 'Architecture' "$store"
+grep -Fq 'aarch64' "$store"
+grep -Fq 'showArchAppStoreMenu' "$activity"
+grep -Fq '99-arch-app-store.sh' "$activity"
+[[ -s "$root/tests/test-arch-app-store.sh" ]]
 
 echo "ArchMobile runtime integration contracts passed."
