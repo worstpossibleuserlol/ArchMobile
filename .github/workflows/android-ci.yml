@@ -28,6 +28,12 @@ jobs:
       - name: Test Desktop Center upstream GUI manager fallback
         run: bash tests/test-desktop-file-manager.sh
 
+      - name: Test experimental Mali GPU bridge safety
+        run: bash tests/test-gpu-center.sh
+
+      - name: Test Mobile Workspace XFCE profile backup and reset
+        run: bash tests/test-mobile-workspace.sh
+
       - name: Test 50-point runtime diagnostics and read-only behavior
         run: bash tests/test-runtime-diagnostics.sh
 

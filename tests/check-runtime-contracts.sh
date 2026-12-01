@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh 100-gpu-center.sh 101-mobile-workspace.sh)
 for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done
@@ -62,6 +62,16 @@ grep -Fq 'interactive command in Termux.' "$activity"
 [[ -s "$root/tests/test-linux-tools.sh" ]]
 [[ -s "$root/tests/test-file-manager.sh" ]]
 [[ -s "$root/tests/test-desktop-file-manager.sh" ]]
+[[ -s "$root/tests/test-gpu-center.sh" ]]
+[[ -s "$root/tests/test-mobile-workspace.sh" ]]
+grep -Fq 'virgl_test_server_android' "$scripts/100-gpu-center.sh"
+grep -Fq 'GALLIUM_DRIVER=virpipe' "$scripts/100-gpu-center.sh"
+grep -Fq 'process_starttime' "$scripts/100-gpu-center.sh"
+grep -Fq 'xfconf-query' "$scripts/101-mobile-workspace.sh"
+grep -Fq 'xfconf-before.tsv' "$scripts/101-mobile-workspace.sh"
+grep -Fq 'showGpuMenu' "$activity"
+grep -Fq '101-mobile-workspace.sh' "$activity"
+grep -Fq '100-gpu-center.sh' "$activity"
 
 runtime="$scripts/91-runtime-center.sh"
 desktop="$scripts/92-desktop-center.sh"
@@ -158,6 +168,7 @@ grep -Fq 'android:icon="@mipmap/ic_archmobile"' "$manifest"
 [[ -s "$root/app/src/main/res/drawable/ic_archmobile_user_foreground.xml" ]]
 [[ -s "$root/app/src/main/res/mipmap-anydpi-v26/ic_archmobile.xml" ]]
 [[ -s "$root/third_party/licenses/LoadingOverlay-Apache-2.0.txt" ]]
+[[ -s "$root/third_party/licenses/MaliAcceleration-MIT.txt" ]]
 
 grep -Fq 'prepareBundledRootfs' "$activity"
 grep -Fq 'MediaStore.Downloads.EXTERNAL_CONTENT_URI' "$activity"

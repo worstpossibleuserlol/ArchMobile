@@ -77,3 +77,16 @@ References:
 - Restic 0.20.0 release: https://github.com/restic/restic/releases/tag/v0.20.0
 - Restic backup documentation: https://github.com/restic/restic/blob/master/doc/040_backup.rst
 - Restic restore documentation: https://github.com/restic/restic/blob/master/doc/050_restore.rst
+
+## Optional GPU bridges (experimental)
+
+ArchMobile's GPU Center follows two independently documented upstream userspace routes, not a kernel-driver installation:
+
+- [Leonisaurov/MaliAcceleration](https://github.com/Leonisaurov/MaliAcceleration), MIT, inspected at `1022f82c6f4619bc7084c5b0fa54f3fc80266ce3`: its per-app environment wrapper unsets software rendering and uses Mesa `virpipe`; its Mali route is virglrenderer → ANGLE → Vulkan. ArchMobile's small adapted per-app environment helper is attributed under `third_party/licenses/MaliAcceleration-MIT.txt`. Its reported test device is Mali-G57 MC2, not Mali-G610.
+- [andrewkozzz-cloud/Mali-gpu-bridge](https://github.com/andrewkozzz-cloud/Mali-gpu-bridge), MIT, inspected at `a070c5ca3dcca2a38d0b03c397de3fb2b7b4bcf4`: documents the Termux `virgl_test_server_android --angle-gl` bridge route, also tested on Mali-G57.
+
+GPU Center exposes these as selectable, experimental backends. The GLES path uses Termux packages; the Vulkan path checks for a readable existing Android Mali Vulkan library and writes only a new ArchMobile ICD manifest in Termux PREFIX. Neither path changes Android's vendor library or kernel. Server shutdown uses a recorded PID plus Linux process start-time and command-line verification; it does not kill all virgl processes. A renderer test must report the active renderer before acceleration can be claimed. These bridges are OpenGL rendering paths, not video-decode acceleration.
+
+## DroidDesk mobile desktop reference
+
+[DroidDesk](https://github.com/orailnoor/DroidDesk), GPL-3.0, inspected at `5dd59ff861cea6995c84d1909e2935f3900e1e37`, is used as a design reference for touch-friendly XFCE settings and shortcuts only. ArchMobile's Mobile Workspace profile is an independent implementation; no DroidDesk source, modified Termux:X11 components, or native binaries are copied. It backs up the managed XFCE scalar values before applying changes and offers a reset action.

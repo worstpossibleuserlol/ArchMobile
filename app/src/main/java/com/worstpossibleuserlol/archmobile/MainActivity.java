@@ -883,7 +883,7 @@ public final class MainActivity extends Activity {
     private void showRuntimeCenter() {
         final String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
                 "Compatibility", "Performance", "Install terminal tools", "Recovery & repair",
-                "Workspace checkpoints", "Project Vault", "Arch App Store"};
+                "Workspace checkpoints", "Project Vault", "Arch App Store", "Graphics & GPU Acceleration"};
         final String[] descriptions = {
                 "System state, rootfs integrity, package updates and safe cleanup",
                 "Full Linux backups, restore, export and shared storage",
@@ -894,7 +894,8 @@ public final class MainActivity extends Activity {
                 "Inspect failed setup, repair first boot and clean stale downloads",
                 "Save and restore terminal sessions and workspace layouts",
                 "Encrypted project snapshots, restore staging and retention",
-                "Browse and install applications built for Arch Linux ARM64"
+                "Browse and install applications built for Arch Linux ARM64",
+                "Experimental Mali GPU bridges, per-app rendering and renderer verification"
         };
         final java.util.ArrayList<Integer> visible = new java.util.ArrayList<>();
         for (int i = 0; i < sections.length; i++) visible.add(i);
@@ -916,7 +917,7 @@ public final class MainActivity extends Activity {
         panel.addView(search, new LinearLayout.LayoutParams(-1, dp(50)));
 
         TextView hint = new TextView(this);
-        hint.setText("10 tools · Filter by feature or task");
+        hint.setText("11 tools · Filter by feature or task");
         hint.setTextSize(11);
         hint.setTextColor(Color.rgb(125, 155, 177));
         hint.setPadding(dp(4), dp(8), dp(4), dp(4));
@@ -1017,6 +1018,7 @@ public final class MainActivity extends Activity {
             case 7: showWorkspaceMenu(); break;
             case 8: showProjectVaultMenu(); break;
             case 9: showArchAppStoreMenu(); break;
+            case 10: showGpuMenu(); break;
         }
     }
 
@@ -1476,17 +1478,35 @@ public final class MainActivity extends Activity {
         String[] items = {"Install XFCE + Termux:X11 packages", "Display scaling: 96 DPI",
                 "Display scaling: 120 DPI", "Display scaling: 144 DPI", "Keyboard settings",
                 "Mouse settings", "Display settings", "Open graphical file manager",
-                "Prepare shared Android folder", "Install clipboard helpers", "Custom display scaling…"};
+                "Prepare shared Android folder", "Install clipboard helpers",
+                "Apply Mobile Workspace profile", "Mobile Workspace status",
+                "Reset Mobile Workspace profile", "Custom display scaling…"};
         new AlertDialog.Builder(this).setTitle("Desktop & sharing")
                 .setItems(items, (dialog, which) -> {
                     String[] actions = {"install", "dpi-96", "dpi-120", "dpi-144", "keyboard",
-                            "mouse", "display", "file-manager", "share", "clipboard"};
-                    if (which == 10) {
+                            "mouse", "display", "file-manager", "share", "clipboard",
+                            "mobile-apply", "mobile-status", "mobile-reset"};
+                    if (which == 13) {
                         showCustomDpiDialog();
                         return;
                     }
                     String action = actions[which];
-                    if ("install".equals(action)) {
+                    if ("mobile-apply".equals(action)) {
+                        confirmRuntimeAction("Apply Mobile Workspace profile?",
+                                "Adds larger XFCE controls, touch-friendly window behavior and desktop shortcuts for installed Linux apps. Existing XFCE values are backed up first so Reset can restore them. Restart XFCE to see all changes.",
+                                "Apply profile", () ->
+                                        runMaintenance("101-mobile-workspace.sh", "apply", false,
+                                                "mobile-workspace-apply", true));
+                    } else if ("mobile-status".equals(action)) {
+                        runMaintenance("101-mobile-workspace.sh", "status", true,
+                                "mobile-workspace-status", true);
+                    } else if ("mobile-reset".equals(action)) {
+                        confirmRuntimeAction("Reset Mobile Workspace profile?",
+                                "Restores the XFCE settings captured before the profile was first applied and removes only ArchMobile-managed desktop shortcuts. Your other shortcuts and files are kept.",
+                                "Reset profile", () ->
+                                        runMaintenance("101-mobile-workspace.sh", "reset", false,
+                                                "mobile-workspace-reset", true));
+                    } else if ("install".equals(action)) {
                         confirmRuntimeAction("Install XFCE desktop?",
                                 "This installs XFCE, desktop utilities, Termux:X11 and Termux:API. The download can be large and requires free internal storage. The matching Termux:X11 Android companion app must also be installed.",
                                 "Install desktop", () ->
@@ -1527,6 +1547,53 @@ public final class MainActivity extends Activity {
                     runMaintenance("92-desktop-center.sh", "dpi-" + dpi,
                             false, "desktop-dpi-" + dpi);
                 }).show();
+    }
+
+    private void showGpuMenu() {
+        String[] items = {"GPU compatibility report",
+                "Install Mali GLES / virgl bridge (experimental)",
+                "Install ANGLE + Vulkan bridge (experimental)",
+                "Configure per-app Linux GPU command",
+                "Start GPU bridge", "Stop GPU bridge", "Verify OpenGL renderer"};
+        new AlertDialog.Builder(this).setTitle("Graphics & GPU Acceleration")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            runMaintenance("100-gpu-center.sh", "report", true,
+                                    "gpu-compatibility-report", false);
+                            break;
+                        case 1:
+                            confirmRuntimeAction("Install GLES / virgl bridge?",
+                                    "Installs Termux's virglrenderer Android package and mesa-demos. This uses the existing Android GLES driver through a Linux userspace bridge. It does not install a kernel driver or change /vendor. The published test reports use Mali-G57; Mali-G610 is experimental and must be verified on this phone.",
+                                    "Install GLES bridge", () ->
+                                            runMaintenance("100-gpu-center.sh", "install-gles", false,
+                                                    "gpu-install-gles", false));
+                            break;
+                        case 2:
+                            confirmRuntimeAction("Install ANGLE + Vulkan bridge?",
+                                    "Installs Termux ANGLE, virglrenderer and Vulkan loader packages, then registers the existing Mali Vulkan library if it is discoverable. Android's vendor driver is not replaced. This is experimental on Mali-G610 and may not accelerate every app.",
+                                    "Install Vulkan bridge", () ->
+                                            runMaintenance("100-gpu-center.sh", "install-vulkan", false,
+                                                    "gpu-install-vulkan", false));
+                            break;
+                        case 3:
+                            runMaintenance("100-gpu-center.sh", "configure-guest", false,
+                                    "gpu-configure-guest", false);
+                            break;
+                        case 4:
+                            runMaintenance("100-gpu-center.sh", "start", false,
+                                    "gpu-start", false);
+                            break;
+                        case 5:
+                            runMaintenance("100-gpu-center.sh", "stop", false,
+                                    "gpu-stop", false);
+                            break;
+                        case 6:
+                            runMaintenance("100-gpu-center.sh", "verify", false,
+                                    "gpu-renderer-verify", false);
+                            break;
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
 
     private void showCompatibilityMenu() {

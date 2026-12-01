@@ -56,6 +56,7 @@ terminal|Fastfetch|fastfetch|System information display|package
 terminal|fzf|fzf|Command-line fuzzy finder|package
 terminal|bat|bat|Syntax-highlighted cat replacement|package
 terminal|nnn|nnn|Terminal file manager|package
+terminal|Mesa Demos|mesa-demos|OpenGL demo programs and renderer verification tools|package
 desktop|XFCE Desktop|xfce4|Lightweight desktop environment package group|group
 desktop|LXQt Desktop|lxqt|Lightweight Qt desktop environment package group|group
 desktop|MATE Desktop|mate|Traditional desktop environment package group|group
