@@ -34,6 +34,7 @@ chmod +x "$tmp/my-app"
 profile="$HOME/.config/archmobile/apps/sample.conf"
 [[ -f "$profile" && ! -L "$profile" ]]
 [[ "$(stat -c %a "$profile")" == 600 ]]
+! find "$profile_dir" -maxdepth 1 -type f -name '.sample.*' | grep -q .
 "$tool" run sample hello > "$tmp/run.log"
 grep -q '^profile-ran:hello$' "$tmp/run.log"
 "$tool" list > "$tmp/list.log"
