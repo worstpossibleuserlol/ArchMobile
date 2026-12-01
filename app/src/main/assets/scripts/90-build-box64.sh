@@ -81,7 +81,7 @@ if [[ -L "$SOURCE_DIR/.git" ]]; then
 fi
 
 echo "[Box64] Installing build tools in Arch Linux ARM64…"
-pacman -Syu --needed --noconfirm base-devel cmake git
+pacman -Syu --needed base-devel cmake git
 
 if [[ ! -d "$SOURCE_DIR/.git" ]]; then
   git clone --filter=blob:none --no-checkout "$BOX64_REPO" "$SOURCE_DIR"

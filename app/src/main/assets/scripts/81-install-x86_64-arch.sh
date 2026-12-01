@@ -38,7 +38,7 @@ set -Eeuo pipefail
 if [[ ! -f /var/lib/archmobile/.initialized ]]; then
   pacman-key --init
   pacman-key --populate archlinux
-  pacman -Syu --noconfirm
+  pacman -Syu
   install -d -m 0755 /var/lib/archmobile
   printf "%s\n" "initialized" > /var/lib/archmobile/.initialized.tmp
   mv /var/lib/archmobile/.initialized.tmp /var/lib/archmobile/.initialized

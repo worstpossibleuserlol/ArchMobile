@@ -180,7 +180,7 @@ LAUNCH
 
 install_workspace() {
   require_guest
-  pacman -S --needed --noconfirm tmux git
+  pacman -S --needed tmux git
   command -v tmux >/dev/null 2>&1 || fail "tmux did not become available after package installation."
   command -v git >/dev/null 2>&1 || fail "git did not become available after package installation."
   clone_pinned "tmux-resurrect" "https://github.com/tmux-plugins/tmux-resurrect.git" "$RESURRECT_COMMIT" "$RESURRECT_DIR"

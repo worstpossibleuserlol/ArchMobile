@@ -25,7 +25,9 @@ PRoot-Distro manages the primary ARM64 guest and optional QEMU x86_64 guest. Ter
 
 ## Linux terminal tools
 
-The optional toolkit script installs nnn, btop, fastfetch, fzf, and bat through Arch Linux's package manager. This uses the upstream projects' packaged releases instead of copying their code into ArchMobile. See linux-tools.md for command examples and licensing.
+The optional toolkit script installs nnn, btop, fastfetch, fzf, and bat through Arch Linux's package manager. Before the transaction, it checks live repository architecture metadata and rejects packages that are not built for aarch64 or any. Package changes are shown interactively; ArchMobile does not auto-confirm dependency changes.
+
+The file-manager launcher uses genuine applications already packaged by Arch Linux: Thunar or PCManFM when a Termux:X11 display is available, with nnn as the terminal-only fallback. These optional applications are installed through the Arch App Store, not vendored into ArchMobile. See linux-tools.md for command examples and licensing.
 
 ## Licensing policy
 

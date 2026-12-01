@@ -9,7 +9,7 @@ install_desktop(){
   pkg install -y x11-repo
   pkg update -y
   pkg install -y termux-x11-nightly termux-api
-  proot-distro login "$NAME" -- /bin/bash -lc 'pacman -Syu --needed --noconfirm xfce4 xfce4-goodies thunar dbus xorg-xrandr xorg-setxkbmap xclip'
+  proot-distro login "$NAME" -- /bin/bash -lc 'pacman -Syu --needed xfce4 xfce4-goodies thunar dbus xorg-xrandr xorg-setxkbmap xclip'
   /system/bin/pm path com.termux.x11 >/dev/null 2>&1 && echo "Termux:X11 app found." || echo "Install the Termux:X11 Android app from official GitHub releases."
   echo "XFCE installed. Close the session and relaunch ArchMobile to open the desktop."
 }
@@ -48,12 +48,34 @@ set_dpi(){
 }
 check_x11(){
   command -v termux-x11 >/dev/null 2>&1 || { echo "Install termux-x11-nightly." >&2; exit 1; }
-  /system/bin/pm path com.termux.x11 >/dev/null 2>&1 || { echo "Install Termux:X11 Android app." >&2; exit 1; }
+  android_pm="${ARCHMOBILE_PM_BIN:-/system/bin/pm}"
+  [[ -x "$android_pm" ]] && "$android_pm" path com.termux.x11 >/dev/null 2>&1 || {
+    echo "Install Termux:X11 Android app." >&2
+    exit 1
+  }
   [[ -S "$PREFIX/tmp/.X11-unix/X1" ]] || { echo "X11 display :1 is not running." >&2; exit 1; }
 }
 guest_tool(){
   require_guest; check_x11
   proot-distro login "$NAME" --shared-tmp -- /bin/bash -lc 'export DISPLAY=:1; exec "$1"' archmobile-ui "$1"
+}
+file_manager(){
+  require_guest; check_x11
+  proot-distro login "$NAME" --shared-tmp -- /bin/bash -lc '
+set -Eeuo pipefail
+export DISPLAY=:1
+target="${1:-$HOME}"
+for manager in thunar pcmanfm; do
+  if command -v "$manager" >/dev/null 2>&1; then
+    if "$manager" "$target"; then
+      exit 0
+    fi
+    printf "ArchMobile: %s could not open the location; trying the next manager.\\n" "$manager" >&2
+  fi
+done
+echo "No graphical file manager is installed. Install Thunar or PCManFM from the Arch App Store." >&2
+exit 1
+' archmobile-file-manager
 }
 share_folder(){
   [[ -d "$HOME/storage/shared" ]] || { echo "Run termux-setup-storage in Termux and grant Android storage permission." >&2; exit 1; }
@@ -125,7 +147,7 @@ trap - EXIT
 case "$action" in
  install) install_desktop ;; dpi-*) set_dpi ;;
  keyboard) guest_tool xfce4-keyboard-settings ;; mouse) guest_tool xfce4-mouse-settings ;;
- display) guest_tool xfce4-display-settings ;; file-manager) guest_tool thunar ;;
+ display) guest_tool xfce4-display-settings ;; file-manager) file_manager ;;
  share) share_folder ;; clipboard) clipboard ;;
  *) echo "Unknown desktop action: $action" >&2; exit 2 ;;
 esac

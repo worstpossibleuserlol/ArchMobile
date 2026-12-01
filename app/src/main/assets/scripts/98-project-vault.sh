@@ -99,7 +99,7 @@ EXCLUDES
 
 install_restic() {
   require_guest
-  pacman -S --needed --noconfirm curl bzip2 coreutils tmux
+  pacman -S --needed curl bzip2 coreutils tmux
   command -v curl >/dev/null 2>&1 || fail "curl is missing after package installation."
   command -v bzip2 >/dev/null 2>&1 || fail "bzip2 is missing after package installation."
   command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is missing after package installation."

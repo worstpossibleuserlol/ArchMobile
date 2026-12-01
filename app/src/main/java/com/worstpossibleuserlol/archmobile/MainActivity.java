@@ -839,7 +839,7 @@ public final class MainActivity extends Activity {
             commandIntent.putExtra(SESSION_ACTION, "0");
             commandIntent.putExtra(COMMAND_LABEL, "ArchMobile · " + task);
             commandIntent.putExtra(COMMAND_DESCRIPTION,
-                    background ? "Runs an ArchMobile maintenance operation." : "Starts an interactive Arch Linux session.");
+                    background ? "Runs an ArchMobile maintenance operation." : "Runs an interactive command in Termux.");
 
             int requestCode = (int) (System.nanoTime() & 0x7fffffff);
             Intent resultIntent = new Intent(this, RuntimeResultReceiver.class);
@@ -1011,7 +1011,7 @@ public final class MainActivity extends Activity {
                 confirmRuntimeAction("Install terminal tools?",
                         "ArchMobile will install nnn, btop, Fastfetch, fzf and bat in the ARM64 guest. This downloads packages and uses internal storage.",
                         "Install tools", () ->
-                                runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"));
+                                runMaintenance("85-install-linux-tools.sh", null, false, "linux-tools", true));
                 break;
             case 6: showRecoveryMenu(); break;
             case 7: showWorkspaceMenu(); break;
@@ -1287,7 +1287,10 @@ public final class MainActivity extends Activity {
                 .setItems(items, (dialog, which) -> {
                     switch (which) {
                         case 0:
-                            runProjectVaultAction("install", "install", false);
+                            confirmRuntimeAction("Install Project Vault tools?",
+                                    "This installs curl, bzip2, coreutils and tmux, then downloads the official Restic ARM64 release and verifies its SHA-256 checksum before installation. Pacman will display the package transaction for review.",
+                                    "Install tools", () ->
+                                            runProjectVaultAction("install", "install", true));
                             break;
                         case 1:
                             new AlertDialog.Builder(this).setTitle("Create encrypted Project Vault?")
@@ -1357,7 +1360,7 @@ public final class MainActivity extends Activity {
                                 .setMessage("ArchMobile will install tmux and two pinned open-source plugins in Arch Linux. Close the current plain terminal and relaunch ArchMobile afterward. Automatic saves run every 15 minutes.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Install", (d, w) ->
-                                        runMaintenance("97-workspace-checkpoints.sh", "install", true, "workspace-install", true))
+                                        runMaintenance("97-workspace-checkpoints.sh", "install", false, "workspace-install", true))
                                 .show();
                     } else if (which == 1) {
                         runMaintenance("97-workspace-checkpoints.sh", "save", true, "workspace-save", true);
@@ -1395,7 +1398,7 @@ public final class MainActivity extends Activity {
                                 .setMessage("This retries Arch Linux keyring setup and package initialization without replacing the installed rootfs. It requires internet access and will not run while Linux is active.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Repair", (d, w) ->
-                                        runMaintenance("96-runtime-recovery.sh", "repair-first-boot", false, "recovery-first-boot"))
+                                        runMaintenance("96-runtime-recovery.sh", "repair-first-boot", false, "recovery-first-boot", false))
                                 .show();
                     } else {
                         new AlertDialog.Builder(this).setTitle("Clean abandoned downloads?")
@@ -1420,17 +1423,17 @@ public final class MainActivity extends Activity {
                         confirmRuntimeAction("Update Arch Linux?",
                                 "Runs a full pacman system upgrade (pacman -Syu). Installed packages and dependencies may change. Save important work and close Linux first.",
                                 "Update system", () ->
-                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action, false));
                     } else if ("repair".equals(action)) {
                         confirmRuntimeAction("Refresh package databases and repair?",
                                 "Runs pacman -Syyu followed by a package database check. This refreshes repository metadata and upgrades packages. It can use significant storage and network data.",
                                 "Run repair pass", () ->
-                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action, false));
                     } else if ("cleanup".equals(action)) {
                         confirmRuntimeAction("Clean package caches?",
                                 "Removes cached package archives and only orphaned PRoot images supported by your PRoot-Distro version. Installed apps and your home files are kept.",
                                 "Clean safe caches", () ->
-                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action, false));
                     } else if ("upgrade-host".equals(action)) {
                         confirmRuntimeAction("Update Termux PRoot runtime?",
                                 "Runs pkg update and reinstalls the Termux proot and proot-distro packages. This changes the Android-side Linux host tools, not the Arch guest.",
@@ -1472,7 +1475,7 @@ public final class MainActivity extends Activity {
     private void showDesktopMenu() {
         String[] items = {"Install XFCE + Termux:X11 packages", "Display scaling: 96 DPI",
                 "Display scaling: 120 DPI", "Display scaling: 144 DPI", "Keyboard settings",
-                "Mouse settings", "Display settings", "Open Thunar file manager",
+                "Mouse settings", "Display settings", "Open graphical file manager",
                 "Prepare shared Android folder", "Install clipboard helpers", "Custom display scaling…"};
         new AlertDialog.Builder(this).setTitle("Desktop & sharing")
                 .setItems(items, (dialog, which) -> {
@@ -1487,7 +1490,7 @@ public final class MainActivity extends Activity {
                         confirmRuntimeAction("Install XFCE desktop?",
                                 "This installs XFCE, desktop utilities, Termux:X11 and Termux:API. The download can be large and requires free internal storage. The matching Termux:X11 Android companion app must also be installed.",
                                 "Install desktop", () ->
-                                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action));
+                                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action, false));
                     } else if ("clipboard".equals(action)) {
                         confirmRuntimeAction("Install clipboard helpers?",
                                 "This checks for the Termux:API Android companion and installs two explicit clipboard commands inside Arch Linux. It does not enable continuous X11 clipboard synchronization.",
@@ -1539,7 +1542,7 @@ public final class MainActivity extends Activity {
                             confirmRuntimeAction("Install x86_64 Arch Linux?",
                                     "This downloads a separate x86_64 Arch userspace and installs QEMU user-mode emulation. It needs substantial storage and runs slower than native ARM64 applications.",
                                     "Install x86_64", () ->
-                                            runMaintenance("81-install-x86_64-arch.sh", null, false, "install-qemu-x86_64"));
+                                            runMaintenance("81-install-x86_64-arch.sh", null, false, "install-qemu-x86_64", false));
                             break;
                         case 2:
                             startInteractiveScript("82-open-x86_64-arch.sh", "x86_64-session");
@@ -1548,7 +1551,7 @@ public final class MainActivity extends Activity {
                             confirmRuntimeAction("Build Box64?",
                                     "This downloads pinned Box64 source code and compiles it inside the ARM64 Arch guest. It may take a while and use significant CPU, memory and storage. The build uses a conservative automatic parallel-job limit.",
                                     "Build Box64", () ->
-                                            runMaintenance("90-build-box64.sh", null, true, "build-box64", true));
+                                            runMaintenance("90-build-box64.sh", null, false, "build-box64", true));
                             break;
                         case 4:
                             runMaintenance("95-install-app-profiles.sh", null, true, "install-app-profiles", true);

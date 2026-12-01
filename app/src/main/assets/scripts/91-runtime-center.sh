@@ -90,13 +90,13 @@ integrity(){
 }
 update_arch(){
   present || fail "ArchMobile rootfs is not installed."; lock
-  guest 'set -Eeuo pipefail; pacman -Syu --noconfirm; pacman -Dk'
+  guest 'set -Eeuo pipefail; pacman -Syu; pacman -Dk'
   say "Arch Linux package update completed."
 }
 repair(){
   present || fail "ArchMobile rootfs is not installed."; lock
   say "Refreshing package databases, upgrading packages, and checking Pacman metadata..."
-  guest 'set -Eeuo pipefail; pacman -Syyu --noconfirm; pacman -Dk; test -x /bin/bash; test -x /usr/bin/pacman'
+  guest 'set -Eeuo pipefail; pacman -Syyu; pacman -Dk; test -x /bin/bash; test -x /usr/bin/pacman'
   say "Repair pass completed. Review Pacman warnings above."
 }
 backup(){
@@ -192,7 +192,7 @@ export_backup(){
 cleanup(){
   present || fail "ArchMobile rootfs is not installed."; lock
   say "Cleaning cached packages while preserving installed apps and user files..."
-  guest 'pacman -Sc --noconfirm'
+  guest 'pacman -Sc'
   if proot-distro clear-cache --help 2>&1 | grep -q -- '--orphan'; then proot-distro clear-cache --orphan
   else say "PRoot-Distro lacks orphan-only cleanup; host image cache left untouched."; fi
   find "$PREFIX/tmp" -maxdepth 1 -type d -name 'archmobile-rootfs.*' -mmin +2880 -exec rm -rf -- {} + 2>/dev/null || true

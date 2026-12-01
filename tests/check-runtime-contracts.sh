@@ -47,7 +47,21 @@ grep -Fq '691a8304aeee112e3038828939a55b8af534073b' "$scripts/90-build-box64.sh"
 grep -Fq -- '-DBAD_SIGNAL=ON' "$scripts/90-build-box64.sh"
 grep -Fq 'box64 ./program' "$scripts/90-build-box64.sh"
 grep -Fq 'nnn btop fastfetch fzf bat' "$scripts/85-install-linux-tools.sh"
+grep -Fq 'pacman -Si "$package"' "$scripts/85-install-linux-tools.sh"
+grep -Fq 'pacman -Syu --needed' "$scripts/85-install-linux-tools.sh"
+grep -Fq 'for manager in thunar pcmanfm' "$scripts/86-open-file-manager.sh"
 grep -Fq 'exec nnn' "$scripts/86-open-file-manager.sh"
+grep -Fq 'file_manager(){' "$scripts/92-desktop-center.sh"
+grep -Fq 'pcmanfm' "$scripts/92-desktop-center.sh"
+grep -Fq 'ARCHMOBILE_PM_BIN' "$scripts/92-desktop-center.sh"
+if grep -R -nE 'pacman .*--noconfirm' "$scripts"; then
+  echo "A runtime script still bypasses Pacman transaction review." >&2
+  exit 1
+fi
+grep -Fq 'interactive command in Termux.' "$activity"
+[[ -s "$root/tests/test-linux-tools.sh" ]]
+[[ -s "$root/tests/test-file-manager.sh" ]]
+[[ -s "$root/tests/test-desktop-file-manager.sh" ]]
 
 runtime="$scripts/91-runtime-center.sh"
 desktop="$scripts/92-desktop-center.sh"

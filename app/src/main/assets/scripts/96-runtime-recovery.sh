@@ -72,7 +72,7 @@ repair_first_boot() {
 set -Eeuo pipefail
 pacman-key --init
 pacman-key --populate archlinuxarm
-pacman -Syu --noconfirm
+pacman -Syu
 install -d -m 0755 /var/lib/archmobile
 printf "%s\n" initialized > /var/lib/archmobile/.initialized.tmp
 mv -f /var/lib/archmobile/.initialized.tmp /var/lib/archmobile/.initialized
