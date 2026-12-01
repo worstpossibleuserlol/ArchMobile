@@ -31,7 +31,8 @@ chmod +x "$tmp/my-app"
 
 # A normal profile can be added, listed and launched.
 "$tool" add sample arm64 "$tmp/my-app" "$tmp"
-profile="$HOME/.config/archmobile/apps/sample.conf"
+profile_dir="$HOME/.config/archmobile/apps"
+profile="$profile_dir/sample.conf"
 [[ -f "$profile" && ! -L "$profile" ]]
 [[ "$(stat -c %a "$profile")" == 600 ]]
 ! find "$profile_dir" -maxdepth 1 -type f -name '.sample.*' | grep -q .
