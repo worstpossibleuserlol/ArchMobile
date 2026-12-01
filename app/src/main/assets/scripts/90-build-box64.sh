@@ -3,7 +3,8 @@ set -Eeuo pipefail
 
 readonly BOX64_REPO="https://github.com/ptitSeb/box64.git"
 readonly BOX64_COMMIT="691a8304aeee112e3038828939a55b8af534073b"
-readonly SOURCE_DIR="${HOME}/src/box64"
+readonly SOURCE_PARENT="${HOME}/src"
+readonly SOURCE_DIR="${SOURCE_PARENT}/box64"
 
 if [[ "$(uname -m)" != "aarch64" ]]; then
   echo "Build Box64 from the native Arch Linux ARM64 guest, not from the x86_64 profile." >&2
@@ -31,22 +32,49 @@ else
 fi
 echo "[Box64] Selected $jobs build job(s) from available RAM and CPU cores."
 
-echo "[Box64] Installing build tools in Arch Linux ARM64…"
-pacman -Syu --needed --noconfirm base-devel cmake git
-
-mkdir -p "${HOME}/src"
+# Keep the build checkout inside the Arch home directory. A symlinked src or
+# box64 path could otherwise make this installer modify an unrelated location.
+if [[ -L "$SOURCE_PARENT" ]]; then
+  echo "Refusing to build through a symlinked source directory: $SOURCE_PARENT" >&2
+  exit 1
+fi
+mkdir -p "$SOURCE_PARENT"
+home_real="$(realpath -e -- "$HOME")" || {
+  echo "Could not resolve the Arch home directory." >&2
+  exit 1
+}
+source_parent_real="$(realpath -e -- "$SOURCE_PARENT")" || {
+  echo "Could not resolve the Box64 source directory." >&2
+  exit 1
+}
+case "$source_parent_real" in
+  "$home_real"/*) ;;
+  *) echo "The Box64 source directory must remain inside the Arch home directory." >&2; exit 1 ;;
+esac
+if [[ -L "$SOURCE_DIR" ]]; then
+  echo "Refusing to build through a symlinked Box64 checkout: $SOURCE_DIR" >&2
+  exit 1
+fi
 if [[ -e "$SOURCE_DIR" && ! -d "$SOURCE_DIR/.git" ]]; then
   echo "Refusing to overwrite $SOURCE_DIR because it is not a Git checkout." >&2
   exit 1
 fi
+if [[ -L "$SOURCE_DIR/.git" ]]; then
+  echo "Refusing to use a symlinked Git metadata directory: $SOURCE_DIR/.git" >&2
+  exit 1
+fi
+
+echo "[Box64] Installing build tools in Arch Linux ARM64…"
+pacman -Syu --needed --noconfirm base-devel cmake git
 
 if [[ ! -d "$SOURCE_DIR/.git" ]]; then
   git clone --filter=blob:none --no-checkout "$BOX64_REPO" "$SOURCE_DIR"
 fi
 
-if ! git -C "$SOURCE_DIR" diff --quiet \
-  || ! git -C "$SOURCE_DIR" diff --cached --quiet; then
-  echo "The Box64 source checkout has local changes. Commit or back them up before retrying." >&2
+# git diff omits untracked files. Use the full porcelain status so stray files
+# cannot be silently mixed into the pinned upstream checkout or overwritten.
+if [[ -n "$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all)" ]]; then
+  echo "The Box64 source checkout contains local or untracked files. Commit or back them up before retrying." >&2
   exit 1
 fi
 
