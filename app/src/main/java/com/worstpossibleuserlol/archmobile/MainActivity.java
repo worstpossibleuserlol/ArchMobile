@@ -47,9 +47,8 @@ public final class MainActivity extends Activity {
     static final String STATUS_ACTION = APP + ".RUNTIME_STATUS";
     static final String RESULT_ACTION = APP + ".RUNTIME_RESULT";
     static final String PREFS = "archmobile_runtime";
-    static final String TOKEN_KEY = "runtime_token";
     private static final String PENDING_TOKEN_PREFIX = "pending_runtime_token_";
-    private static final long PENDING_TOKEN_TTL_MS = 6L * 60L * 60L * 1000L;
+    private static final long PENDING_TOKEN_TTL_MS = 7L * 24L * 60L * 60L * 1000L;
     private static final Object PENDING_TOKEN_LOCK = new Object();
     private static final String TERMUX = "com.termux";
     private static final String TERMUX_SERVICE = "com.termux.app.RunCommandService";
