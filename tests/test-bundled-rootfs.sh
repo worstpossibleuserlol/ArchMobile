@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-trap 'status=$?; printf "Bundled rootfs test failed at line %s (exit %s)\\n" "$LINENO" "$status" >&2' ERR
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/79-prepare-archmobile.sh"
 tmp="$(mktemp -d)"
@@ -98,7 +97,7 @@ set -e
   cat "$tmp/stale-container.out" >&2
   exit 1
 }
-grep -Fq 'rootfs-required' "$tmp/stale-container.out"
+grep -Fq 'filesystem needs to be staged again' "$tmp/stale-container.out"
 printf 'valid gzip content\n' | gzip -c > "$ARCHIVE"
 printf '%064d  %s\n' 0 "$(basename "$ARCHIVE")" > "$CHECKSUM"
 if bash "$script" > "$tmp/bad-checksum.out" 2>&1; then
