@@ -10,7 +10,7 @@ readonly STATE_DIR="$PREFIX/var/lib/archmobile"
 readonly LOG_DIR="$PREFIX/var/log/archmobile"
 readonly LOG_FILE="$LOG_DIR/launch.log"
 readonly GPG_HOME="$STATE_DIR/archlinuxarm-gnupg"
-mkdir -p "$ROOTFS_DIR" "$STATE_DIR" "$LOG_DIR" "$GPG_HOME"
+mkdir -p "$STATE_DIR" "$LOG_DIR" "$GPG_HOME"
 chmod 700 "$GPG_HOME"
 umask 077
 notify() {
@@ -30,6 +30,7 @@ fail() {
 [[ -n "${PREFIX:-}" && -d "$PREFIX" ]] || fail "Run this downloader inside Termux."
 [[ "$(uname -m)" == aarch64 ]] || fail "ArchMobile requires an ARM64 Android device."
 [[ -d "$HOME/storage/shared" && -r "$HOME/storage/shared" ]] || fail "Termux shared-storage access is required. Run termux-setup-storage and allow Android's permission."
+mkdir -p "$ROOTFS_DIR"
 for cmd in curl gpg gzip sha256sum df flock; do
   command -v "$cmd" >/dev/null 2>&1 || {
     notify dependencies "Installing secure download tools in Termux."
