@@ -923,6 +923,7 @@ public final class MainActivity extends Activity {
                 "Add project folder", "Remove project folder", "Create snapshot now",
                 "List snapshots", "Restore file / folder to staging", "Verify repository",
                 "Enable automatic snapshots every 30 minutes", "Disable automatic snapshots",
+                "Prune old snapshots (keep 7 daily, 4 weekly, 3 monthly)",
                 "Project Vault status"};
         new AlertDialog.Builder(this).setTitle("Project Vault")
                 .setItems(items, (dialog, which) -> {
@@ -973,6 +974,14 @@ public final class MainActivity extends Activity {
                             runProjectVaultAction("auto-off", "auto-disable", false);
                             break;
                         case 10:
+                            new AlertDialog.Builder(this).setTitle("Prune old Project Vault snapshots?")
+                                    .setMessage("This applies a retention policy: keep the latest 7 daily, 4 weekly, and 3 monthly snapshots. Older snapshots outside that policy will be forgotten and unused encrypted data blocks will be pruned. This cannot be undone. Your current project files are not changed.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Prune snapshots", (d, w) ->
+                                            runProjectVaultAction("prune", "retention-prune", false))
+                                    .show();
+                            break;
+                        case 11:
                             runProjectVaultAction("status", "status", false);
                             break;
                     }
