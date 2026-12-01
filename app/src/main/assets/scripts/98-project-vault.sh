@@ -178,12 +178,14 @@ normalize_source() {
 }
 validate_sources() {
   [[ -s "$SOURCES_FILE" ]] || fail "No project folders are configured. Add a folder first."
-  local source normalized
+  local source normalized count=0
   while IFS= read -r source || [[ -n "$source" ]]; do
     [[ -n "$source" ]] || continue
+    count=$((count + 1))
     normalized="$(normalize_source "$source")"
     [[ "$normalized" == "$source" ]] || fail "A configured folder path changed. Remove and add it again: $source"
   done < "$SOURCES_FILE"
+  (( count > 0 )) || fail "No project folders are configured. Add a folder first."
 }
 
 initialize_repository() {
@@ -211,20 +213,39 @@ initialize_repository() {
   fi
 }
 
+write_sources() {
+  local temp
+  temp="$(mktemp "$CONFIG_DIR/sources.list.XXXXXX")"
+  if (($#)); then
+    if ! printf '%s\n' "$@" > "$temp"; then
+      rm -f -- "$temp"
+      fail "Could not write the updated project folder list."
+    fi
+  else
+    : > "$temp"
+  fi
+  chmod 600 "$temp"
+  if ! mv -f -- "$temp" "$SOURCES_FILE"; then
+    rm -f -- "$temp"
+    fail "Could not publish the updated project folder list."
+  fi
+}
+
 add_source() {
   secure_layout
   open_input
   local entered normalized current
   ask_line "Enter a project folder inside your Arch home (example: ~/Projects/Game): " entered
   normalized="$(normalize_source "$entered")"
-  grep -Fqx -- "$normalized" "$SOURCES_FILE" && fail "That folder is already configured."
-  while IFS= read -r current || [[ -n "$current" ]]; do
+  mapfile -t sources < "$SOURCES_FILE"
+  for current in "${sources[@]}"; do
     [[ -n "$current" ]] || continue
+    [[ "$current" != "$normalized" ]] || fail "That folder is already configured."
     case "$normalized/" in "$current/"*) fail "That folder is already covered by an existing parent source: $current" ;; esac
     case "$current/" in "$normalized/"*) fail "That folder already contains a configured source: $current" ;; esac
-  done < "$SOURCES_FILE"
-  printf '%s\n' "$normalized" >> "$SOURCES_FILE"
-  chmod 600 "$SOURCES_FILE"
+  done
+  sources+=("$normalized")
+  write_sources "${sources[@]}"
   log "Added project folder: $normalized"
 }
 
@@ -242,8 +263,7 @@ remove_source() {
   [[ "$index" =~ ^[0-9]+$ ]] || fail "Enter a valid folder number."
   (( index >= 1 && index <= ${#sources[@]} )) || fail "Folder number is out of range."
   unset 'sources[index-1]'
-  printf '%s\n' "${sources[@]}" > "$SOURCES_FILE"
-  chmod 600 "$SOURCES_FILE"
+  write_sources "${sources[@]}"
   log "Removed the selected folder from future snapshots. Existing snapshots were not deleted."
 }
 
