@@ -28,6 +28,9 @@ jobs:
       - name: Test safe session shutdown
         run: bash tests/test-session-manager.sh
 
+      - name: Test Box64 builder source-path and untracked-file safety
+        run: bash tests/test-box64-build-safety.sh
+
       - name: Test Runtime Center backup and cleanup safety
         run: bash tests/test-runtime-center.sh
 
