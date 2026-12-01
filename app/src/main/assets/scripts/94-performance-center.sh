@@ -35,7 +35,7 @@ for frequency_file in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq
   [[ -r "$frequency_file" ]] || continue
   frequency_khz="$(cat "$frequency_file" 2>/dev/null || true)"
   [[ "$frequency_khz" =~ ^[0-9]+$ ]] || continue
-  cpu_name="$(basename "$(dirname "$(dirname "$(dirname "$frequency_file")")")")"
+  cpu_name="$(basename "$(dirname "$(dirname "$frequency_file")")")"
   frequency_mhz=$((frequency_khz / 1000))
   printf '  %s: %s MHz\n' "$cpu_name" "$frequency_mhz"
   frequency_count=$((frequency_count + 1))
@@ -51,7 +51,7 @@ for thermal_dir in /sys/class/thermal/thermal_zone[0-9]*; do
   thermal_type="$(cat "$thermal_dir/type" 2>/dev/null || echo unknown)"
   thermal_value="$(cat "$thermal_dir/temp" 2>/dev/null || true)"
   [[ "$thermal_value" =~ ^-?[0-9]+$ ]] || continue
-  thermal_celsius="$(awk -v value="$thermal_value" 'BEGIN { if (value > 1000 || value < -1000) value=value/1000; printf "%.1f", value }')"
+  thermal_celsius="$(awk -v value="$thermal_value" 'BEGIN { if (value >= 1000 || value <= -1000) value=value/1000; printf "%.1f", value }')"
   printf '  %s: %s °C\n' "$thermal_type" "$thermal_celsius"
   thermal_count=$((thermal_count + 1))
 done
