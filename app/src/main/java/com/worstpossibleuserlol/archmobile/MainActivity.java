@@ -78,6 +78,7 @@ public final class MainActivity extends Activity {
     private Button openTermux;
     private Button stopSession;
     private Button diagnostics;
+    private Button lastDiagnostics;
     private Button runtimeCenter;
     private String token;
     private boolean sessionRequested;
@@ -112,6 +113,7 @@ public final class MainActivity extends Activity {
         int termuxVisibility = openTermux.getVisibility();
         int stopVisibility = stopSession.getVisibility();
         int diagnosticsVisibility = diagnostics.getVisibility();
+        int lastDiagnosticsVisibility = lastDiagnostics.getVisibility();
         int runtimeVisibility = runtimeCenter.getVisibility();
         int permissionVisibility = permissionSettings.getVisibility();
         makeLoadingScreen();
@@ -124,6 +126,7 @@ public final class MainActivity extends Activity {
         openTermux.setVisibility(termuxVisibility);
         stopSession.setVisibility(stopVisibility);
         diagnostics.setVisibility(diagnosticsVisibility);
+        lastDiagnostics.setVisibility(lastDiagnosticsVisibility);
         runtimeCenter.setVisibility(runtimeVisibility);
         permissionSettings.setVisibility(permissionVisibility);
     }
@@ -358,6 +361,12 @@ public final class MainActivity extends Activity {
         diagnostics.setVisibility(View.GONE);
         diagnostics.setOnClickListener(v -> runDiagnostics());
         addButton(actions, diagnostics);
+
+        lastDiagnostics = makeButton("View saved diagnostics");
+        lastDiagnostics.setVisibility(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .contains("last_diagnostics") ? View.VISIBLE : View.GONE);
+        lastDiagnostics.setOnClickListener(v -> showSavedDiagnostics());
+        addButton(actions, lastDiagnostics);
 
         runtimeCenter = makeButton("Open Runtime Center", true);
         runtimeCenter.setVisibility(View.GONE);
@@ -840,28 +849,131 @@ public final class MainActivity extends Activity {
     }
 
     private void showRuntimeCenter() {
-        String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
+        final String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
                 "Compatibility", "Performance", "Install terminal tools", "Recovery & repair",
                 "Workspace checkpoints", "Project Vault", "Arch App Store"};
-        new AlertDialog.Builder(this).setTitle("ArchMobile Runtime Center")
-                .setItems(sections, (dialog, which) -> {
-                    switch (which) {
-                        case 0: showHealthMenu(); break;
-                        case 1: showStorageMenu(); break;
-                        case 2: showDesktopMenu(); break;
-                        case 3: showCompatibilityMenu(); break;
-                        case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
-                        case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
-                        case 6: showRecoveryMenu(); break;
-                        case 7: showWorkspaceMenu(); break;
-                        case 8: showProjectVaultMenu(); break;
-                        case 9: showArchAppStoreMenu(); break;
+        final String[] descriptions = {
+                "System state, rootfs integrity, package updates and safe cleanup",
+                "Full Linux backups, restore, export and shared storage",
+                "XFCE, display scaling, file manager, keyboard and clipboard",
+                "Box64, QEMU x86_64 and per-app launch profiles",
+                "CPU, memory, free storage and conservative build-job estimates",
+                "Install nnn, btop, Fastfetch, fzf and bat",
+                "Inspect failed setup, repair first boot and clean stale downloads",
+                "Save and restore terminal sessions and workspace layouts",
+                "Encrypted project snapshots, restore staging and retention",
+                "Browse and install applications built for Arch Linux ARM64"
+        };
+        final java.util.ArrayList<Integer> visible = new java.util.ArrayList<>();
+        for (int i = 0; i < sections.length; i++) visible.add(i);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.setBackgroundColor(Color.rgb(12, 21, 32));
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Search Runtime Center");
+        search.setTextColor(Color.rgb(235, 246, 253));
+        search.setHintTextColor(Color.rgb(130, 154, 173));
+        search.setTextSize(15);
+        search.setPadding(dp(14), dp(10), dp(14), dp(10));
+        search.setBackground(panelBackground(
+                Color.rgb(19, 35, 49), Color.rgb(49, 91, 116), 14));
+        panel.addView(search, new LinearLayout.LayoutParams(-1, dp(50)));
+
+        TextView hint = new TextView(this);
+        hint.setText("10 tools · Filter by feature or task");
+        hint.setTextSize(11);
+        hint.setTextColor(Color.rgb(125, 155, 177));
+        hint.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.rgb(34, 55, 72)));
+        list.setDividerHeight(dp(1));
+        list.setSelector(android.R.color.transparent);
+        android.widget.ArrayAdapter<Integer> adapter =
+                new android.widget.ArrayAdapter<Integer>(this, android.R.layout.simple_list_item_2, visible) {
+            @Override public android.view.View getView(int position, android.view.View convertView,
+                                                       android.view.ViewGroup parent) {
+                LinearLayout item;
+                TextView primary;
+                TextView secondary;
+                if (convertView instanceof LinearLayout) {
+                    item = (LinearLayout) convertView;
+                    primary = (TextView) item.getChildAt(0);
+                    secondary = (TextView) item.getChildAt(1);
+                } else {
+                    item = new LinearLayout(MainActivity.this);
+                    item.setOrientation(LinearLayout.VERTICAL);
+                    item.setPadding(dp(14), dp(11), dp(12), dp(11));
+                    primary = new TextView(MainActivity.this);
+                    primary.setTextSize(15);
+                    primary.setTypeface(android.graphics.Typeface.create(
+                            "sans-serif-medium", android.graphics.Typeface.NORMAL));
+                    primary.setTextColor(Color.rgb(225, 240, 250));
+                    secondary = new TextView(MainActivity.this);
+                    secondary.setTextSize(11);
+                    secondary.setTextColor(Color.rgb(138, 165, 185));
+                    secondary.setPadding(0, dp(3), 0, 0);
+                    item.addView(primary, new LinearLayout.LayoutParams(-1, -2));
+                    item.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
+                }
+                int section = getItem(position);
+                primary.setText(sections[section]);
+                secondary.setText(descriptions[section]);
+                return item;
+            }
+        };
+        list.setAdapter(adapter);
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, dp(410));
+        panel.addView(list, listParams);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("ArchMobile Runtime Center")
+                .setView(panel)
+                .setNegativeButton("Close", null)
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            int section = adapter.getItem(position);
+            dialog.dismiss();
+            openRuntimeSection(section);
+        });
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String query = s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                visible.clear();
+                for (int i = 0; i < sections.length; i++) {
+                    if (sections[i].toLowerCase(java.util.Locale.ROOT).contains(query)
+                            || descriptions[i].toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                        visible.add(i);
                     }
-                }).setNegativeButton("Close", null).show();
+                }
+                adapter.notifyDataSetChanged();
+                hint.setText(visible.size() + " matching tools");
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        dialog.show();
     }
 
-
-
+    private void openRuntimeSection(int which) {
+        switch (which) {
+            case 0: showHealthMenu(); break;
+            case 1: showStorageMenu(); break;
+            case 2: showDesktopMenu(); break;
+            case 3: showCompatibilityMenu(); break;
+            case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
+            case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
+            case 6: showRecoveryMenu(); break;
+            case 7: showWorkspaceMenu(); break;
+            case 8: showProjectVaultMenu(); break;
+            case 9: showArchAppStoreMenu(); break;
+        }
+    }
 
     private static final class AppStoreEntry {
         final String category;
@@ -1317,6 +1429,7 @@ public final class MainActivity extends Activity {
         permissionSettings.setEnabled(!loading);
         stopSession.setEnabled(!loading);
         diagnostics.setEnabled(!loading);
+        lastDiagnostics.setEnabled(!loading);
         runtimeCenter.setEnabled(!loading);
         retry.setVisibility(View.GONE);
     }
@@ -1333,6 +1446,7 @@ public final class MainActivity extends Activity {
         permissionSettings.setVisibility(View.GONE);
         stopSession.setVisibility(View.GONE);
         diagnostics.setVisibility(View.GONE);
+        lastDiagnostics.setVisibility(View.GONE);
         runtimeCenter.setVisibility(View.GONE);
     }
 
@@ -1345,6 +1459,9 @@ public final class MainActivity extends Activity {
         openTermux.setVisibility(View.VISIBLE);
         boolean termuxAvailable = installed(TERMUX);
         diagnostics.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
+        lastDiagnostics.setVisibility(termuxAvailable
+                && getSharedPreferences(PREFS, MODE_PRIVATE).contains("last_diagnostics")
+                ? View.VISIBLE : View.GONE);
         runtimeCenter.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
         stopSession.setVisibility(View.GONE);
         permissionSettings.setVisibility(
@@ -1359,6 +1476,8 @@ public final class MainActivity extends Activity {
         openTermux.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.VISIBLE);
         diagnostics.setVisibility(View.VISIBLE);
+        lastDiagnostics.setVisibility(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .contains("last_diagnostics") ? View.VISIBLE : View.GONE);
         runtimeCenter.setVisibility(View.VISIBLE);
         permissionSettings.setVisibility(View.GONE);
     }
@@ -1494,6 +1613,11 @@ public final class MainActivity extends Activity {
             headline.setText("Runtime diagnostics completed");
             detail.setText("The read-only system report is ready. Copy it or share it for troubleshooting.");
             String report = nonEmpty(stdout, stderr, "No diagnostic output was returned.");
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("last_diagnostics", report)
+                    .putLong("last_diagnostics_time", System.currentTimeMillis())
+                    .apply();
+            lastDiagnostics.setVisibility(View.VISIBLE);
             AlertDialog.Builder reportDialog = new AlertDialog.Builder(this)
                     .setTitle("ArchMobile diagnostics")
                     .setMessage(report.length() > 16000
@@ -1525,6 +1649,31 @@ public final class MainActivity extends Activity {
                     .setMessage(output.length() > 12000 ? output.substring(0, 12000) + "\n… output truncated …" : output)
                     .setPositiveButton("Close", null).show();
         }
+    }
+
+    private void showSavedDiagnostics() {
+        android.content.SharedPreferences preferences =
+                getSharedPreferences(PREFS, MODE_PRIVATE);
+        String report = preferences.getString("last_diagnostics", "");
+        if (report.trim().isEmpty()) {
+            lastDiagnostics.setVisibility(View.GONE);
+            Toast.makeText(this, "No saved diagnostics report is available.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long savedAt = preferences.getLong("last_diagnostics_time", 0L);
+        String title = savedAt > 0
+                ? "Saved diagnostics · " + android.text.format.DateFormat.getMediumDateFormat(this)
+                        .format(new java.util.Date(savedAt)) + " "
+                        + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(savedAt))
+                : "Saved ArchMobile diagnostics";
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(title)
+                .setMessage(report.length() > 16000
+                        ? report.substring(0, 16000) + "\n… report truncated in this dialog …"
+                        : report)
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Copy report", (dialog, which) -> copyReport(report))
+                .setNegativeButton("Share", (dialog, which) -> shareReport(report));
+        builder.show();
     }
 
     private void copyReport(String report) {
