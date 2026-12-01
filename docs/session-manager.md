@@ -15,9 +15,11 @@ The log rotates after it grows beyond 1 MiB. Linux user files and installed pack
 
 ## Start and recovery
 
-The Android loading screen first runs 79-prepare-archmobile.sh in a background Termux command. The script installs missing Termux packages, uses flock to prevent concurrent preparation, checks free space and PRoot-Distro's session registry, and imports the official ARM64 rootfs only if the ArchMobile container does not exist.
+The Android loading screen runs 79-prepare-archmobile.sh on each launch. This checks PRoot-Distro's actual container list and session registry; the Android preference flag is not treated as proof that the container still exists.
 
-First boot initializes the Arch Linux ARM package keyring, performs the first system update, and writes an initialization marker atomically. Later launches reuse the installed container and skip that first-boot sequence. Startup validates the expected guest shell, Pacman binary, and marker before starting a foreground session.
+If the container is absent, preparation returns a specific storage-required state if Termux cannot read Android shared storage, or a rootfs-required state if the staged archive is missing. The Android controller opens the matching guided permission step or stages the verified rootfs copy embedded in the APK. The local archive is checked with SHA-256 and gzip before PRoot-Distro imports it. The staged archive is removed only after successful import and guest validation.
+
+First boot initializes the Arch Linux ARM package-signing keys and writes the initialization marker atomically. It does not silently run a full system upgrade. Package upgrades remain explicit, reviewable Pacman transactions in the Runtime Center or App Store. Later launches preserve the installed container.
 
 The foreground launcher obtains its own lock and checks PRoot-Distro's active-session list before starting a guest. It saves the launcher PID plus the kernel process start-time, then waits until the same PID appears in PRoot-Distro's session list. It announces the session as active only after that check succeeds.
 
@@ -47,22 +49,21 @@ The Runtime Diagnostics action runs 90-runtime-diagnostics.sh. It reports:
 
 ## Upstream interfaces
 
-ArchMobile uses PRoot-Distro's documented ps and kill commands instead of reimplementing process tracking. The upstream registry is designed to remain accurate across process exit and PID reuse. Termux's Java RUN_COMMAND interface runs the bundled scripts and returns result bundles through a one-shot PendingIntent.
+ArchMobile uses PRoot-Distro's documented ps and kill commands instead of reimplementing process tracking. Termux's Java RUN_COMMAND interface runs the bundled scripts and returns result bundles through a one-shot PendingIntent.
 
 No Termux or PRoot-Distro application source is copied into ArchMobile. See upstream-integrations.md and THIRD_PARTY_NOTICES.md.
 
 ## Known limits
 
-- These checks and tests run on CI but still need Android-device validation.
+- CI validates the helper scripts and state transitions but cannot simulate every Android permission dialog.
 - Android can stop Termux in the background or prevent it from opening a foreground activity; user-visible Termux permissions and notifications remain part of the flow.
 - A session that was started manually in Termux, rather than by ArchMobile, is detected as an active session for the ArchMobile container and blocks a second automatic launch.
 - The PID record is for ArchMobile's foreground session only. PRoot-Distro's live session list remains the source of truth.
-
 
 ## Maintenance coordination
 
 The Runtime Center uses the same ArchMobile preparation and session lock files as the launch flow and checks the PRoot-Distro session registry before operations that modify container state. Rootfs backup/restore and package/cache maintenance are not started while an ArchMobile session is active. This is an additional ArchMobile guard; PRoot-Distro still applies its own container locks.
 
-The Android controller dispatches host maintenance scripts through Termux RUN_COMMAND. Guest-only scripts (Box64 build, terminal toolkit, app-profile installer) are streamed to `proot-distro login archmobile -- /bin/bash -s`, so host/guest commands are not confused.
+The Android controller dispatches host maintenance scripts through Termux RUN_COMMAND. Guest-only scripts (Box64 build, terminal toolkit, app-profile installer) are streamed to proot-distro login archmobile -- /bin/bash -s, so host/guest commands are not confused.
 
-Backup and restore are intentionally manual Runtime Center actions, not part of automatic startup. The loading screen still transitions directly to the ARM64 Linux terminal or the available XFCE session.
+Backup and restore are intentionally manual Runtime Center actions, not part of automatic startup. The loading screen transitions to the ARM64 Linux terminal or an available XFCE session.

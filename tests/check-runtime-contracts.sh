@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh 100-gpu-center.sh 101-mobile-workspace.sh 102-linux-workspace.sh)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh 100-gpu-center.sh 101-mobile-workspace.sh 102-linux-workspace.sh 103-termux-access-setup.sh)
 for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done
@@ -65,6 +65,13 @@ grep -Fq 'interactive command in Termux.' "$activity"
 [[ -s "$root/tests/test-gpu-center.sh" ]]
 [[ -s "$root/tests/test-mobile-workspace.sh" ]]
 [[ -s "$root/tests/test-linux-workspace.sh" ]]
+[[ -s "$root/tests/test-permission-setup.sh" ]]
+grep -Fq "showPermissionsMenu" "$activity"
+grep -Fq "openTermuxOverlaySettings" "$activity"
+grep -Fq "103-termux-access-setup.sh" "$activity"
+grep -Fq "termux-storage-setup" "$activity"
+grep -Fq "storage-required" "$prep"
+grep -Fq "rootfs-required" "$prep"
 grep -Fq "showLinuxWorkspaceMenu" "$activity"
 grep -Fq "102-linux-workspace.sh" "$activity"
 grep -Fq "install-cli" "$scripts/102-linux-workspace.sh"

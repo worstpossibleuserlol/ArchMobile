@@ -75,9 +75,17 @@ container_present=0
 if proot-distro list --quiet | grep -Fxq "$CONTAINER_NAME"; then container_present=1; fi
 if [[ "$container_present" -eq 0 ]]; then
   notify checking-storage "Checking the bundled Arch Linux ARM64 archive."
-  if [[ ! -d "$HOME/storage/shared" ]]; then fail "Termux shared storage is not configured. Open Termux, run termux-setup-storage, grant access, then retry ArchMobile."; fi
+  if [[ ! -d "$HOME/storage/shared" ]] || ! ls -A "$HOME/storage/shared" >/dev/null 2>&1; then
+    notify storage-required "Termux needs Android shared-storage access before it can import Linux. Open Permissions & setup and choose Set up Termux storage."
+    exit 26
+  fi
+  if [[ ! -e "$ROOTFS_ARCHIVE" || ! -e "$ROOTFS_CHECKSUM" ]]; then
+    notify rootfs-required "The Arch Linux filesystem needs to be staged again. ArchMobile will copy the verified filesystem bundled with this app."
+    exit 25
+  fi
   if [[ ! -r "$ROOTFS_ARCHIVE" || ! -r "$ROOTFS_CHECKSUM" ]]; then
-    fail "The bundled Arch Linux image is missing from Downloads/ArchMobile. Reopen ArchMobile and retry the bundled image export."
+    notify storage-required "Termux can see shared storage but cannot read the staged Linux archive. Review Termux's Android storage permission and run termux-setup-storage again."
+    exit 26
   fi
   notify verifying "Verifying the bundled Arch Linux ARM64 archive."
   if ! (cd "$ROOTFS_DIR" && sha256sum -c "$(basename "$ROOTFS_CHECKSUM")") 2>&1 | tee -a "$LOG_FILE"; then

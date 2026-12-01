@@ -76,7 +76,10 @@ jobs:
       - name: Test Arch App Store package filtering and transaction safety
         run: bash tests/test-arch-app-store.sh
 
-      - name: Test bundled Arch Linux rootfs import and integrity
+      - name: Test guided Termux permissions and shared-storage setup
+        run: bash tests/test-permission-setup.sh
+
+      - name: Test bundled Arch Linux rootfs import, recovery and integrity
         run: bash tests/test-bundled-rootfs.sh
 
       - name: Download and verify official Arch Linux ARM64 root filesystem

@@ -2,31 +2,43 @@
 
 ## Intended experience
 
-**Open ArchMobile → loading screen → Arch Linux.** The app starts on a full-screen loading state and does not route users through a permanent setup dashboard.
+**Open ArchMobile → guided checks → Arch Linux.** The app starts on its loading screen and opens the Linux terminal or optional XFCE desktop after the required setup is ready.
 
-The Android frontend is implemented in MainActivity on integration/session-manager. It uses the installed Termux app as the Linux command host; the Linux terminal itself remains a Termux session.
+ArchMobile runs an Arch Linux ARM64 userspace through Termux and PRoot-Distro. Android keeps its own kernel; this is not a second booted kernel or a virtual machine.
 
 ## Startup stages
 
-1. **Android checks:** confirm the Termux package is installed, verify the Termux version supports result callbacks, and request the documented RUN_COMMAND permission.
-2. **Runtime preparation:** run 79-prepare-archmobile.sh in a background Termux command. It checks ARM64, required Termux tools, PRoot-Distro session support, free storage, and active ArchMobile sessions.
-3. **Filesystem preparation:** if the ArchMobile container is absent, download the official Arch Linux ARM64 generic rootfs over HTTPS, test the gzip stream, and import it. An existing container is preserved.
-4. **First boot and guest validation:** initialize Arch Linux ARM package signing and perform the first update only once; then verify Bash, Pacman, and the initialization marker.
-5. **Foreground session:** after the preparation result returns successfully, run 80-start-archmobile.sh as a foreground Termux session. It opens XFCE through Termux:X11 when available, otherwise it opens the Arch Linux terminal.
-6. **Session state:** a session-active status is sent only after PRoot-Distro lists the new session. The Android screen can then show session controls if the user returns to ArchMobile.
+1. **Check Android and Termux:** confirm Termux is installed, check the Termux version needed for result callbacks, and request the RUN_COMMAND permission from Android.
+2. **Check the actual Linux container:** run 79-prepare-archmobile.sh. The script checks PRoot-Distro's live container list and session registry; it does not trust an Android preference as proof that Linux is still installed.
+3. **Request shared-storage access only when needed:** if the container is missing, the app guides the user to run termux-setup-storage in Termux and approve Android's storage prompt.
+4. **Stage the bundled rootfs only when needed:** if no installed container exists and no staged archive is available, Java copies the verified ARM64 rootfs embedded in the APK to Downloads. Termux verifies SHA-256 and gzip before PRoot-Distro imports the local tarball.
+5. **Initialize and validate the guest:** initialize Arch Linux ARM package-signing keys, write the first-boot marker, and verify Bash, Pacman and the imported userspace.
+6. **Open a foreground Linux session:** run 80-start-archmobile.sh. It opens XFCE through Termux:X11 when the desktop and companion app are ready; otherwise it opens the ARM64 Linux terminal.
+7. **Confirm the session:** ArchMobile reports the session as active only after PRoot-Distro lists the launched process.
 
-## Termux setup
+If Termux's container is removed or its app data is reset, the next launch checks the actual container again. A missing container causes the bundled rootfs to be staged and imported again. An existing container is preserved.
 
-Termux 0.109 or newer is required for the Java RUN_COMMAND result callback used to join preparation to the foreground session. ArchMobile declares and requests com.termux.permission.RUN_COMMAND. In Termux, the user must manually set allow-external-apps=true in ~/.termux/termux.properties.
+## Termux setup and permissions
 
-Android 10+ can prevent a background service from opening another app's activity. Termux's optional Draw Over Apps permission may be needed for the terminal session to open automatically. If it is not granted, the Termux notification can be tapped by the user. ArchMobile does not bypass these Android restrictions.
+Termux 0.109 or newer is required for the Java RUN_COMMAND result callback. ArchMobile declares com.termux.permission.RUN_COMMAND and asks Android to grant it. Users can review it again from **Permissions & setup** in ArchMobile.
+
+Termux also requires allow-external-apps = true in ~/.termux/termux.properties. This is a separate Termux security setting; ArchMobile does not silently change it. The app explains how to enable it and asks the user to do so in Termux before retrying.
+
+Termux needs Android shared-storage access only for importing the bundled archive. The in-app **Permissions & setup** flow runs termux-setup-storage in a foreground Termux session, where Android can display its storage-permission prompt. ArchMobile does not request broad shared-storage permission for itself.
+
+The **Draw over other apps** permission belongs to Termux and is optional. It can help Termux open terminal sessions automatically on Android 10+, but it is not required to run Linux. Without it, the user may need to tap the Termux notification to bring the session forward.
 
 ## Errors and recovery
 
-A failed startup check stops the launch and exposes Retry, Open Termux, and Runtime Diagnostics actions. A duplicate launch is rejected rather than starting a second Arch session. The Linux filesystem is not deleted or re-imported during a normal launch.
+Preparation has explicit outcomes for:
+- Termux shared storage not yet configured (the app opens the permission guide).
+- The bundled rootfs needing to be staged again (the app copies the APK asset).
+- Another preparation already in progress.
+- An existing Linux session already running.
+- An invalid archive, failed checksum or damaged container.
 
-The diagnostics script reports the host architecture, Android SDK level, storage, required Termux commands, PRoot-Distro version, container integrity, active sessions, and recent ArchMobile logs.
+The app does not delete an existing Linux container as part of normal startup. Runtime Diagnostics remains available when a check fails.
 
 ## Device validation still required
 
-CI validates the source, scripts, tests, and Android debug compilation. A real device is still needed to verify the Termux version and permission flow, foreground activity launch, first rootfs download/import, interactive terminal input, session shutdown, Android process recovery, and optional XFCE/X11 launch.
+CI validates shell syntax, permission-helper behavior, container-recovery state transitions, runtime contracts and Android debug compilation. A real device is still needed to verify the Termux Android permission prompts, external-command setting, rootfs import, interactive terminal input, session shutdown, background process recovery and optional XFCE/X11 hand-off.

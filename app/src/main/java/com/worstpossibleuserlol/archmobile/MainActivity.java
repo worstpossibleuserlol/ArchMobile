@@ -350,9 +350,9 @@ public final class MainActivity extends Activity {
         openTermux.setOnClickListener(v -> openTermux());
         addButton(actions, openTermux);
 
-        permissionSettings = makeButton("Fix app permissions");
+        permissionSettings = makeButton("Permissions & setup");
         permissionSettings.setVisibility(View.GONE);
-        permissionSettings.setOnClickListener(v -> openAppSettings());
+        permissionSettings.setOnClickListener(v -> showPermissionsMenu());
         addButton(actions, permissionSettings);
 
         stopSession = makeButton("Close Linux session");
@@ -475,13 +475,9 @@ public final class MainActivity extends Activity {
                     ROOTFS_STORAGE_PERMISSION_REQUEST);
             return;
         }
-        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) {
-            setStatus("Checking installed Arch Linux…",
-                    "The bundled base system is already imported. Checking the Termux runtime.");
-            dispatchScript("79-prepare-archmobile.sh", "prepare", true);
-        } else {
-            prepareBundledRootfs();
-        }
+        setStatus("Checking your Linux installation…",
+                "ArchMobile checks the actual Termux container first. If its Linux filesystem is missing, the verified copy bundled with this app can be restored.");
+        dispatchScript("79-prepare-archmobile.sh", "prepare", true);
     }
 
     private void prepareBundledRootfs() {
@@ -780,6 +776,89 @@ public final class MainActivity extends Activity {
         dispatchScript(asset, task, background, guest, action, storeValue);
     }
 
+    private void showPermissionsMenu() {
+        boolean commandAllowed = checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED;
+        String[] items = {
+                "Run Linux commands in Termux — " + (commandAllowed ? "allowed" : "needs permission"),
+                "Check Termux external-command setting",
+                "Enable Termux external commands",
+                "Set up Android shared-storage access",
+                "Allow Termux to open sessions automatically (optional)",
+                "Open Termux app settings",
+                "Open ArchMobile app settings"
+        };
+        new AlertDialog.Builder(this).setTitle("Permissions & setup")
+                .setMessage("A few setup choices let ArchMobile start Linux and, when you choose, access Android shared files. Optional permissions are not required for a terminal-only session.")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            if (checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                                Toast.makeText(this, "Termux command permission is already allowed.", Toast.LENGTH_SHORT).show();
+                            } else {
+                                requestTermuxPermission();
+                            }
+                            break;
+                        case 1:
+                            dispatchScript("103-termux-access-setup.sh",
+                                    "termux-access-check", false, false, "check");
+                            break;
+                        case 2:
+                            new AlertDialog.Builder(this).setTitle("Enable Termux external commands")
+                                    .setMessage("Termux requires allow-external-apps = true before it accepts commands from ArchMobile. This lets ArchMobile run commands inside Termux, so only enable it for an ArchMobile installation you trust.\n\nIn Termux, open ~/.termux/termux.properties, add:\n\nallow-external-apps = true\n\nSave the file, then run termux-reload-settings and return here.")
+                                    .setNegativeButton("Not now", null)
+                                    .setPositiveButton("Open Termux", (d, w) -> openTermux())
+                                    .show();
+                            break;
+                        case 3:
+                            confirmRuntimeAction("Set up Android shared storage?",
+                                    "Termux will run termux-setup-storage. Android will ask Termux for access to shared files. This is used to read the Arch Linux archive in Downloads during import; ArchMobile does not request broad file access itself.",
+                                    "Continue to Termux", () ->
+                                            dispatchScript("103-termux-access-setup.sh",
+                                                    "termux-storage-setup", false, false, "storage"));
+                            break;
+                        case 4:
+                            new AlertDialog.Builder(this).setTitle("Optional: automatic session opening")
+                                    .setMessage("Android may stop Termux from opening a terminal screen while it is in the background. Allowing Termux to display over other apps can make automatic hand-off work. You can leave this off and tap the Termux notification instead.")
+                                    .setNegativeButton("Keep it off", null)
+                                    .setPositiveButton("Open Termux setting", (d, w) -> openTermuxOverlaySettings())
+                                    .show();
+                            break;
+                        case 5:
+                            openTermuxAppSettings();
+                            break;
+                        case 6:
+                            openAppSettings();
+                            break;
+                    }
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void openTermuxAppSettings() {
+        try {
+            Intent settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", TERMUX, null));
+            startActivity(settings);
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "Could not open Termux app settings.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openTermuxOverlaySettings() {
+        try {
+            Intent settings;
+            if (Build.VERSION.SDK_INT >= 23) {
+                settings = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + TERMUX));
+            } else {
+                settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", TERMUX, null));
+            }
+            startActivity(settings);
+        } catch (RuntimeException error) {
+            openTermuxAppSettings();
+        }
+    }
+
     private void openAppSettings() {
         try {
             Intent settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -852,10 +931,15 @@ public final class MainActivity extends Activity {
             PendingIntent callback = PendingIntent.getBroadcast(this, requestCode, resultIntent, flags);
             commandIntent.putExtra(PENDING_INTENT, callback);
             startService(commandIntent);
-        } catch (IOException | SecurityException | IllegalStateException error) {
+        } catch (IOException error) {
             if (operationToken != null) removePendingToken(this, operationToken);
-            showFailure("Could not start Termux",
-                    message(error) + "\n\nSet allow-external-apps=true in Termux's ~/.termux/termux.properties file, then retry.");
+            showFailure("Could not prepare the Termux command",
+                    message(error) + "\n\nCheck that Termux is installed and its command permission is allowed.");
+        } catch (RuntimeException error) {
+            if (operationToken != null) removePendingToken(this, operationToken);
+            showFailure("Termux could not be started",
+                    nonEmpty(message(error), "Android rejected the Termux command request.")
+                            + "\n\nIn Termux, set allow-external-apps = true in ~/.termux/termux.properties, save it, then run termux-reload-settings.");
         }
     }
 
@@ -1729,9 +1813,13 @@ public final class MainActivity extends Activity {
     }
 
     private void openTermux() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage(TERMUX);
-        if (launch != null) startActivity(launch);
-        else openUrl("https://github.com/termux/termux-app");
+        try {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(TERMUX);
+            if (launch != null) startActivity(launch);
+            else openUrl("https://github.com/termux/termux-app");
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "Could not open Termux. Open it from your Android app list.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openUrl(String url) {
@@ -1790,9 +1878,7 @@ public final class MainActivity extends Activity {
                 ? View.VISIBLE : View.GONE);
         runtimeCenter.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
         stopSession.setVisibility(View.GONE);
-        permissionSettings.setVisibility(
-                !termuxAvailable || checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED
-                        ? View.GONE : View.VISIBLE);
+        permissionSettings.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
     }
 
     private void showRunning() {
@@ -1805,7 +1891,7 @@ public final class MainActivity extends Activity {
         lastDiagnostics.setVisibility(getSharedPreferences(PREFS, MODE_PRIVATE)
                 .contains("last_diagnostics") ? View.VISIBLE : View.GONE);
         runtimeCenter.setVisibility(View.VISIBLE);
-        permissionSettings.setVisibility(View.GONE);
+        permissionSettings.setVisibility(View.VISIBLE);
     }
 
     private int dp(int value) {
@@ -1932,8 +2018,12 @@ public final class MainActivity extends Activity {
         String stderr = result.getString("stderr", "");
         String internalMessage = result.getString("errmsg", "");
         if (internalError != -1) {
+            String lowerError = internalMessage.toLowerCase(java.util.Locale.ROOT);
+            String guidance = lowerError.contains("allow-external-apps")
+                    ? "Open Termux and edit ~/.termux/termux.properties. Add allow-external-apps = true, save, then run termux-reload-settings. This setting allows ArchMobile to execute commands inside Termux."
+                    : "Check the Termux command permission in Android app settings. Open Permissions & setup for guided steps.";
             showFailure("Termux could not run the command",
-                    internalMessage + "\n\nCheck allow-external-apps=true in Termux and the Android permission. Termux may need its Draw Over Apps permission to open the terminal automatically.");
+                    nonEmpty(internalMessage, "Termux rejected the command request.") + "\n\n" + guidance);
             return;
         }
         if ("prepare".equals(task)) {
@@ -1949,18 +2039,47 @@ public final class MainActivity extends Activity {
                 runtimeCenter.setVisibility(View.VISIBLE);
             } else if (exitCode == 24) {
                 setLoading(false);
-                setStatus("An Arch Linux session is already active", "Duplicate launch blocked. Open Termux to return to your running Linux environment.");
+                setStatus("Your Linux session is already open", "ArchMobile found an active Linux session. Open Termux to return to it.");
                 openTermux.setVisibility(View.VISIBLE);
                 diagnostics.setVisibility(View.VISIBLE);
                 runtimeCenter.setVisibility(View.VISIBLE);
+                permissionSettings.setVisibility(View.VISIBLE);
+            } else if (exitCode == 25) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
+                prepareBundledRootfs();
+            } else if (exitCode == 26) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
+                showFailure("Termux needs shared-storage access",
+                        "Before Linux can be imported, Termux must be able to read Android's shared Download folder. Open Permissions & setup, choose Set up Android shared-storage access, and approve the Android prompt.");
             } else {
                 String preparationOutput = nonEmpty(stderr, stdout,
-                        "The runtime exited with code " + exitCode + ". Run diagnostics.");
-                if (preparationOutput.contains("bundled Arch Linux image is missing")) {
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                            .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
-                }
-                showFailure("Arch Linux preparation failed", preparationOutput);
+                        "The runtime exited with code " + exitCode + ". Open Runtime Diagnostics for details.");
+                showFailure("Arch Linux setup needs attention", preparationOutput);
+            }
+        } else if ("termux-storage-setup".equals(task)) {
+            if (exitCode == 0) {
+                dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+            } else {
+                showFailure("Termux storage setup was not completed",
+                        nonEmpty(stderr, stdout, "Termux did not confirm access to shared Android storage.")
+                                + "\n\nOpen Permissions & setup to retry or review Termux's Android storage permission.");
+            }
+        } else if ("termux-access-check".equals(task)) {
+            setLoading(false);
+            if (exitCode == 0) {
+                headline.setTextColor(Color.rgb(128, 203, 196));
+                setStatus("Termux external commands are enabled",
+                        nonEmpty(stdout, "Termux is ready to receive commands from ArchMobile."));
+                runtimeCenter.setVisibility(View.VISIBLE);
+                permissionSettings.setVisibility(View.VISIBLE);
+            } else if (exitCode == 20) {
+                showFailure("One Termux setting still needs attention",
+                        nonEmpty(stdout, "Set allow-external-apps = true in ~/.termux/termux.properties, save the file, then run termux-reload-settings."));
+            } else {
+                showFailure("Could not check Termux settings",
+                        nonEmpty(stderr, stdout, "The Termux settings check could not be completed."));
             }
         } else if ("session".equals(task)) {
             if (exitCode == 0) {
