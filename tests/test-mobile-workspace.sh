@@ -4,7 +4,7 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/101-mobile-workspace.sh"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap 'status=$?; if (( status != 0 )); then echo "Mobile Workspace test failed; logs and files:" >&2; find "$tmp" -maxdepth 6 -type f -print >&2; while IFS= read -r file; do echo "--- $file" >&2; cat "$file" >&2; done < <(find "$tmp" -type f -name "*.log" -print); fi; rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" MOCK_XFCONF_STATE="$tmp/xfconf"
 mkdir -p "$HOME/.config" "$HOME/Desktop" "$tmp/bin" "$MOCK_XFCONF_STATE"
 
