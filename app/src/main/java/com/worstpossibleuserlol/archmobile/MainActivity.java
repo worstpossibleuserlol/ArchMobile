@@ -48,6 +48,9 @@ public final class MainActivity extends Activity {
     static final String RESULT_ACTION = APP + ".RUNTIME_RESULT";
     static final String PREFS = "archmobile_runtime";
     static final String TOKEN_KEY = "runtime_token";
+    private static final String PENDING_TOKEN_PREFIX = "pending_runtime_token_";
+    private static final long PENDING_TOKEN_TTL_MS = 6L * 60L * 60L * 1000L;
+    private static final Object PENDING_TOKEN_LOCK = new Object();
     private static final String TERMUX = "com.termux";
     private static final String TERMUX_SERVICE = "com.termux.app.RunCommandService";
     private static final String TERMUX_BASH = "/data/data/com.termux/files/usr/bin/bash";
@@ -80,7 +83,6 @@ public final class MainActivity extends Activity {
     private Button diagnostics;
     private Button lastDiagnostics;
     private Button runtimeCenter;
-    private String token;
     private boolean sessionRequested;
     private boolean isLoading;
     private Button permissionSettings;
@@ -472,8 +474,6 @@ public final class MainActivity extends Activity {
                     ROOTFS_STORAGE_PERMISSION_REQUEST);
             return;
         }
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
         if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) {
             setStatus("Checking installed Arch Linux…",
                     "The bundled base system is already imported. Checking the Termux runtime.");
@@ -799,13 +799,16 @@ public final class MainActivity extends Activity {
             requestTermuxPermission();
             return;
         }
+        String operationToken = null;
         try {
             if (action != null && !action.matches("[a-z0-9-]+")) throw new IOException("Invalid runtime action.");
             if (storeValue != null && !storeValue.matches("[A-Za-z0-9@._+ -]{1,80}")) {
                 throw new IOException("Invalid App Store search or package value.");
             }
             String encoded = android.util.Base64.encodeToString(readAsset(asset), android.util.Base64.NO_WRAP);
-            String command = "ARCHMOBILE_STATUS_TOKEN='" + token + "'; export ARCHMOBILE_STATUS_TOKEN; ";
+            operationToken = UUID.randomUUID().toString().replace("-", "");
+            registerPendingToken(this, operationToken);
+            String command = "ARCHMOBILE_STATUS_TOKEN='" + operationToken + "'; export ARCHMOBILE_STATUS_TOKEN; ";
             if (action != null) command += "ARCHMOBILE_ACTION='" + action + "'; export ARCHMOBILE_ACTION; ";
             if (storeValue != null) command += "ARCHMOBILE_STORE_VALUE='" + storeValue + "'; export ARCHMOBILE_STORE_VALUE; ";
             command += "printf '%s' '" + encoded + "' | base64 -d | "
@@ -824,7 +827,7 @@ public final class MainActivity extends Activity {
             Intent resultIntent = new Intent(this, RuntimeResultReceiver.class);
             resultIntent.setAction(RESULT_ACTION);
             resultIntent.setData(Uri.parse("archmobile://result/" + task + "/" + requestCode));
-            resultIntent.putExtra("archmobile_token", token);
+            resultIntent.putExtra("archmobile_token", operationToken);
             resultIntent.putExtra("archmobile_task", task);
             int flags = PendingIntent.FLAG_ONE_SHOT;
             if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
@@ -832,6 +835,7 @@ public final class MainActivity extends Activity {
             commandIntent.putExtra(PENDING_INTENT, callback);
             startService(commandIntent);
         } catch (IOException | SecurityException | IllegalStateException error) {
+            if (operationToken != null) removePendingToken(this, operationToken);
             showFailure("Could not start Termux",
                     message(error) + "\n\nSet allow-external-apps=true in Termux's ~/.termux/termux.properties file, then retry.");
         }
@@ -1088,8 +1092,6 @@ public final class MainActivity extends Activity {
     }
 
     private void runArchAppStoreAction(String action, String value, String task, boolean background) {
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
         setLoading(true);
         setStatus("Arch App Store · " + task.replace('-', ' '),
                 "Querying the Arch Linux ARM64 package database through pacman.");
@@ -1552,8 +1554,6 @@ public final class MainActivity extends Activity {
     }
 
     private void runMaintenance(String asset, String action, boolean background, String task, boolean guest) {
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
         setLoading(true);
         setStatus("Running " + task.replace('-', ' ') + "…",
                 "ArchMobile is working through Termux. Do not close Termux during this operation.");
@@ -1685,10 +1685,70 @@ public final class MainActivity extends Activity {
         return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
     }
 
+    private static String pendingTokenKey(String value) {
+        return PENDING_TOKEN_PREFIX + value;
+    }
+
+    private static void registerPendingToken(android.content.Context context, String operationToken) {
+        long now = System.currentTimeMillis();
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            android.content.SharedPreferences.Editor editor = preferences.edit();
+            for (java.util.Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
+                if (!entry.getKey().startsWith(PENDING_TOKEN_PREFIX)
+                        || !(entry.getValue() instanceof Long)) continue;
+                long issuedAt = (Long) entry.getValue();
+                if (issuedAt <= 0L || now - issuedAt > PENDING_TOKEN_TTL_MS) {
+                    editor.remove(entry.getKey());
+                }
+            }
+            editor.putLong(pendingTokenKey(operationToken), now);
+            if (!editor.commit()) throw new IllegalStateException("Could not save the Termux operation token.");
+        }
+    }
+
+    private static boolean hasPendingToken(android.content.Context context, String operationToken) {
+        if (operationToken == null || operationToken.isEmpty()) return false;
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            long issuedAt = preferences.getLong(pendingTokenKey(operationToken), 0L);
+            if (issuedAt <= 0L) return false;
+            if (System.currentTimeMillis() - issuedAt > PENDING_TOKEN_TTL_MS) {
+                preferences.edit().remove(pendingTokenKey(operationToken)).commit();
+                return false;
+            }
+            return true;
+        }
+    }
+
+    private static boolean consumePendingToken(android.content.Context context, String operationToken) {
+        if (!hasPendingToken(context, operationToken)) return false;
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            long issuedAt = preferences.getLong(pendingTokenKey(operationToken), 0L);
+            if (issuedAt <= 0L || System.currentTimeMillis() - issuedAt > PENDING_TOKEN_TTL_MS) {
+                preferences.edit().remove(pendingTokenKey(operationToken)).commit();
+                return false;
+            }
+            return preferences.edit().remove(pendingTokenKey(operationToken)).commit();
+        }
+    }
+
+    private static void removePendingToken(android.content.Context context, String operationToken) {
+        if (operationToken == null || operationToken.isEmpty()) return;
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            preferences.edit().remove(pendingTokenKey(operationToken)).apply();
+        }
+    }
+
     static void acceptStatus(android.content.Context context, Intent intent) {
         String supplied = intent.getStringExtra("token");
-        String stored = context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(TOKEN_KEY, null);
-        if (supplied == null || !supplied.equals(stored)) return;
+        if (!hasPendingToken(context, supplied)) return;
         String stage = intent.getStringExtra("stage");
         String message = intent.getStringExtra("message");
         if (stage == null || message == null) return;
@@ -1721,8 +1781,7 @@ public final class MainActivity extends Activity {
 
     static void acceptResult(android.content.Context context, Intent intent) {
         String supplied = intent.getStringExtra("archmobile_token");
-        String stored = context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(TOKEN_KEY, null);
-        if (supplied == null || !supplied.equals(stored)) return;
+        if (!consumePendingToken(context, supplied)) return;
         MainActivity activity = current.get();
         if (activity == null) return;
         String task = intent.getStringExtra("archmobile_task");
