@@ -76,7 +76,7 @@ if proot-distro list --quiet | grep -Fxq "$CONTAINER_NAME"; then container_prese
 if [[ "$container_present" -eq 0 ]]; then
   notify checking-storage "Checking the bundled Arch Linux ARM64 archive."
   if [[ ! -d "$HOME/storage/shared" ]] || ! ls -A "$HOME/storage/shared" >/dev/null 2>&1; then
-    notify storage-required "Termux needs Android shared-storage access before it can import Linux. Open Permissions & setup and choose Set up Termux storage."
+    notify storage-required "Termux needs Android shared-storage access before it can import Linux. Open Permissions & setup and run termux-setup-storage for Termux."
     exit 26
   fi
   if [[ ! -e "$ROOTFS_ARCHIVE" || ! -e "$ROOTFS_CHECKSUM" ]]; then
