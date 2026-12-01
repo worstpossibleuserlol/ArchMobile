@@ -2,7 +2,11 @@
 set -Eeuo pipefail
 
 readonly ACTION="${ARCHMOBILE_ACTION:-storage}"
-fail() { printf 'ArchMobile: %s\n' "$*" >&2; exit 1; }
+
+fail() {
+  printf 'ArchMobile: %s\n' "$*" >&2
+  exit 1
+}
 
 [[ -n "${PREFIX:-}" && -d "$PREFIX" ]] || fail "This helper must run inside Termux."
 
@@ -20,13 +24,7 @@ case "$ACTION" in
     ;;
   check)
     config="$HOME/.termux/termux.properties"
-    if [[ -f "$config" ]] && grep -Eq '^[[:space:]]*allow-external-apps[[:space:]]*=[[:space:]]*true([[:space:]]*(#.*)?)?
-    ;;
-  *)
-    fail "Unknown Termux access setup action: $ACTION"
-    ;;
-esac
- "$config"; then
+    if [[ -f "$config" ]] && grep -Eq '^[[:space:]]*allow-external-apps[[:space:]]*=[[:space:]]*true([[:space:]]*(#.*)?)?$' "$config"; then
       printf '%s\n' "Termux external-app access is enabled."
     else
       printf '%s\n' "ACTION REQUIRED: Termux must have allow-external-apps = true in ~/.termux/termux.properties."
