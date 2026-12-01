@@ -299,7 +299,7 @@ public final class MainActivity extends Activity {
         information.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
 
         TextView runtimeNote = new TextView(this);
-        runtimeNote.setText("Android stays in control. Termux and PRoot-Distro run Arch Linux in userspace—no root access or reboot required.");
+        runtimeNote.setText("Your phone keeps running Android. Arch Linux runs in its own userspace through Termux, so there is no root access or reboot to manage.");
         runtimeNote.setTextSize(12);
         runtimeNote.setTextColor(Color.rgb(143, 166, 183));
         runtimeNote.setLineSpacing(dp(3), 1.0f);
@@ -321,7 +321,7 @@ public final class MainActivity extends Activity {
         information.addView(footer, footerParams);
 
         TextView actionsTitle = new TextView(this);
-        actionsTitle.setText("Quick actions");
+        actionsTitle.setText("Your Linux workspace");
         actionsTitle.setTextSize(19);
         actionsTitle.setTextColor(Color.rgb(238, 247, 253));
         actionsTitle.setTypeface(android.graphics.Typeface.create(
@@ -329,7 +329,7 @@ public final class MainActivity extends Activity {
         actions.addView(actionsTitle, new LinearLayout.LayoutParams(-1, -2));
 
         TextView actionsSubtitle = new TextView(this);
-        actionsSubtitle.setText("Control your Linux session and troubleshoot the runtime.");
+        actionsSubtitle.setText("Welcome back. Open your Linux space, find useful tools, or check that everything is working.");
         actionsSubtitle.setTextSize(12);
         actionsSubtitle.setTextColor(Color.rgb(144, 169, 188));
         LinearLayout.LayoutParams actionsSubtitleParams = new LinearLayout.LayoutParams(-1, -2);
@@ -337,7 +337,7 @@ public final class MainActivity extends Activity {
         actionsSubtitleParams.bottomMargin = dp(10);
         actions.addView(actionsSubtitle, actionsSubtitleParams);
 
-        retry = makeButton("Retry setup", true);
+        retry = makeButton("Try again", true);
         retry.setVisibility(View.GONE);
         retry.setOnClickListener(v -> {
             if (pendingScriptAsset != null) dispatchPendingCommand();
@@ -345,39 +345,39 @@ public final class MainActivity extends Activity {
         });
         addButton(actions, retry);
 
-        openTermux = makeButton("Switch to Termux");
+        openTermux = makeButton("Open Linux in Termux");
         openTermux.setVisibility(View.GONE);
         openTermux.setOnClickListener(v -> openTermux());
         addButton(actions, openTermux);
 
-        permissionSettings = makeButton("Open ArchMobile permissions");
+        permissionSettings = makeButton("Fix app permissions");
         permissionSettings.setVisibility(View.GONE);
         permissionSettings.setOnClickListener(v -> openAppSettings());
         addButton(actions, permissionSettings);
 
-        stopSession = makeButton("Stop Linux safely");
+        stopSession = makeButton("Close Linux session");
         stopSession.setVisibility(View.GONE);
         stopSession.setOnClickListener(v -> stopLinux());
         addButton(actions, stopSession);
 
-        diagnostics = makeButton("Run 50-point diagnostics");
+        diagnostics = makeButton("Check that everything is working");
         diagnostics.setVisibility(View.GONE);
         diagnostics.setOnClickListener(v -> runDiagnostics());
         addButton(actions, diagnostics);
 
-        lastDiagnostics = makeButton("View saved diagnostics");
+        lastDiagnostics = makeButton("View the last health report");
         lastDiagnostics.setVisibility(getSharedPreferences(PREFS, MODE_PRIVATE)
                 .contains("last_diagnostics") ? View.VISIBLE : View.GONE);
         lastDiagnostics.setOnClickListener(v -> showSavedDiagnostics());
         addButton(actions, lastDiagnostics);
 
-        runtimeCenter = makeButton("Open Runtime Center", true);
+        runtimeCenter = makeButton("Linux tools & settings", true);
         runtimeCenter.setVisibility(View.GONE);
         runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
         addButton(actions, runtimeCenter);
 
         TextView actionsFooter = new TextView(this);
-        actionsFooter.setText("Runtime Center includes backups, desktop tools, compatibility, workspace checkpoints, Project Vault and the Arch App Store.");
+        actionsFooter.setText("Explore desktop setup, shared files, app installs, backups, graphics options and workspace tools in Linux tools & settings.");
         actionsFooter.setTextSize(11);
         actionsFooter.setTextColor(Color.rgb(117, 144, 164));
         actionsFooter.setLineSpacing(dp(2), 1.0f);
@@ -450,8 +450,8 @@ public final class MainActivity extends Activity {
         hideActions();
         sessionRequested = false;
         setLoading(true);
-        setStatus("Checking Android and Termux…",
-                "Verifying the Termux command bridge and Arch Linux runtime.");
+        setStatus("Getting your Linux space ready…",
+                "Checking that Termux and the Arch Linux files are ready to go.");
         if (!installed(TERMUX)) {
             showFailure("Termux is required",
                     "Install the official Termux app, open it once, then return to ArchMobile. Termux supplies the Linux host runtime; Android is not replaced.");
@@ -883,7 +883,8 @@ public final class MainActivity extends Activity {
     private void showRuntimeCenter() {
         final String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
                 "Compatibility", "Performance", "Install terminal tools", "Recovery & repair",
-                "Workspace checkpoints", "Project Vault", "Arch App Store", "Graphics & GPU Acceleration"};
+                "Workspace checkpoints", "Project Vault", "Arch App Store", "Graphics & GPU Acceleration",
+                "Linux workspace & desktop essentials"};
         final String[] descriptions = {
                 "System state, rootfs integrity, package updates and safe cleanup",
                 "Full Linux backups, restore, export and shared storage",
@@ -895,7 +896,8 @@ public final class MainActivity extends Activity {
                 "Save and restore terminal sessions and workspace layouts",
                 "Encrypted project snapshots, restore staging and retention",
                 "Browse and install applications built for Arch Linux ARM64",
-                "Experimental Mali GPU bridges, per-app rendering and renderer verification"
+                "Experimental Mali GPU bridges, per-app rendering and renderer verification",
+                "Shared Android files, familiar home folders, desktop shortcuts and everyday Linux apps"
         };
         final java.util.ArrayList<Integer> visible = new java.util.ArrayList<>();
         for (int i = 0; i < sections.length; i++) visible.add(i);
@@ -917,7 +919,7 @@ public final class MainActivity extends Activity {
         panel.addView(search, new LinearLayout.LayoutParams(-1, dp(50)));
 
         TextView hint = new TextView(this);
-        hint.setText("11 tools · Filter by feature or task");
+        hint.setText("12 tools · Find a feature or task");
         hint.setTextSize(11);
         hint.setTextColor(Color.rgb(125, 155, 177));
         hint.setPadding(dp(4), dp(8), dp(4), dp(4));
@@ -1019,6 +1021,7 @@ public final class MainActivity extends Activity {
             case 8: showProjectVaultMenu(); break;
             case 9: showArchAppStoreMenu(); break;
             case 10: showGpuMenu(); break;
+            case 11: showLinuxWorkspaceMenu(); break;
         }
     }
 
@@ -1549,6 +1552,48 @@ public final class MainActivity extends Activity {
                 }).show();
     }
 
+    private void showLinuxWorkspaceMenu() {
+        String[] items = {"Set up Linux home and shared Android files",
+                "Check workspace status", "Install command-line essentials",
+                "Install lightweight desktop apps", "Reset ArchMobile desktop shortcuts"};
+        new AlertDialog.Builder(this).setTitle("Linux Workspace")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            confirmRuntimeAction("Set up your Linux workspace?",
+                                    "Creates familiar home folders and shortcuts for apps you already installed. When Termux shared storage is enabled, it also connects Android files at /mnt/shared. Existing files and personal shortcuts are kept.",
+                                    "Set up workspace", () ->
+                                            runMaintenance("102-linux-workspace.sh", "setup", true,
+                                                    "linux-workspace-setup", false));
+                            break;
+                        case 1:
+                            runMaintenance("102-linux-workspace.sh", "status", true,
+                                    "linux-workspace-status", false);
+                            break;
+                        case 2:
+                            confirmRuntimeAction("Install command-line essentials?",
+                                    "Adds Git, manual pages, shell completion, archive tools, rsync, jq, ripgrep, fd and htop to Arch Linux ARM64. The installer checks repository architecture first. Pacman will show the full upgrade and disk-space changes. Close your Linux session first.",
+                                    "Install tools", () ->
+                                            runMaintenance("102-linux-workspace.sh", "install-cli", false,
+                                                    "linux-cli-essentials", false));
+                            break;
+                        case 3:
+                            confirmRuntimeAction("Install desktop essentials?",
+                                    "Adds Mousepad, Ristretto, Xarchiver, Thunar archive integration, XFCE Task Manager and GVFS support. These apps need XFCE/Termux:X11. The installer checks ARM64 package metadata and lets Pacman show all changes. Close your Linux session first.",
+                                    "Install desktop apps", () ->
+                                            runMaintenance("102-linux-workspace.sh", "install-desktop", false,
+                                                    "linux-desktop-essentials", false));
+                            break;
+                        case 4:
+                            confirmRuntimeAction("Reset ArchMobile shortcuts?",
+                                    "Removes only desktop shortcuts marked as ArchMobile-managed and the Shared files link created by ArchMobile. Your personal files, folders and other shortcuts stay in place.",
+                                    "Reset shortcuts", () ->
+                                            runMaintenance("102-linux-workspace.sh", "reset", true,
+                                                    "linux-workspace-reset", false));
+                            break;
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
     private void showGpuMenu() {
         String[] items = {"GPU compatibility report",
                 "Install Mali GLES / virgl bridge (experimental)",
@@ -1643,8 +1688,8 @@ public final class MainActivity extends Activity {
 
     private void runMaintenance(String asset, String action, boolean background, String task, boolean guest) {
         setLoading(true);
-        setStatus("Running " + task.replace('-', ' ') + "…",
-                "ArchMobile is working through Termux. Do not close Termux during this operation.");
+        setStatus("Working on your Linux setup…",
+                "ArchMobile is running this in Termux. Keep Termux open until the task is finished.");
         dispatchScript(asset, "maintenance-" + task, background, guest, action);
     }
 
@@ -1753,7 +1798,7 @@ public final class MainActivity extends Activity {
     private void showRunning() {
         setLoading(false);
         headline.setTextColor(Color.rgb(128, 203, 196));
-        setStatus("Arch Linux is running", "Your Linux session is open in Termux. Switch to Termux to use your terminal or desktop.");
+        setStatus("Your Linux space is ready", "Arch Linux is open in Termux. Switch over to use your terminal or desktop.");
         openTermux.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.VISIBLE);
         diagnostics.setVisibility(View.VISIBLE);
@@ -1981,11 +2026,10 @@ public final class MainActivity extends Activity {
             boolean success = exitCode == 0;
             String output = nonEmpty(stdout, stderr, internalMessage.isEmpty()
                     ? "The command exited with code " + exitCode + "." : internalMessage);
-            setStatus(success ? "ArchMobile operation completed" : "ArchMobile operation failed",
-                    success ? "Review the operation report below." : "Review the error report below, then retry or run diagnostics.");
+            setStatus(success ? "All done" : "That did not work as expected",
+                    success ? "The task finished. Here is the report." : "Have a look at the message below, then try again or run a health check.");
             runtimeCenter.setVisibility(View.VISIBLE);
-            new AlertDialog.Builder(this).setTitle(task.substring("maintenance-".length()).replace('-', ' ')
-                    + (success ? " — completed" : " — failed"))
+            new AlertDialog.Builder(this).setTitle(success ? "Operation finished" : "Operation needs attention")
                     .setMessage(output.length() > 12000 ? output.substring(0, 12000) + "\n… output truncated …" : output)
                     .setPositiveButton("Close", null).show();
         }

@@ -23,3 +23,7 @@ Run app/src/main/assets/scripts/85-install-linux-tools.sh from the native Arch L
 The ArchMobile file-manager launcher uses installed upstream applications instead of a custom browser: when an X11 display is available it tries Thunar, then PCManFM; without a desktop it falls back to nnn. Thunar and PCManFM remain optional packages in the Arch App Store, so the base system does not need either graphical manager.
 
 These are guest-side Linux tools. btop and fastfetch report what the Android/PRoot environment exposes; they do not promise complete Android hardware telemetry, Mali GPU metrics, or direct access to every host sensor.
+
+## Linux Workspace
+
+For standard home folders, Android shared files, app shortcuts and optional daily-use package bundles, see [Linux Workspace](linux-workspace.md). Setup is reversible for ArchMobile-managed shortcuts and links; it does not delete personal files.
