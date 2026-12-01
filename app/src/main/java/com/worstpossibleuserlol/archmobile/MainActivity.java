@@ -81,6 +81,7 @@ public final class MainActivity extends Activity {
     private Button runtimeCenter;
     private String token;
     private boolean sessionRequested;
+    private boolean isLoading;
     private Button permissionSettings;
     private String pendingScriptAsset;
     private String pendingTask;
@@ -105,6 +106,7 @@ public final class MainActivity extends Activity {
         String savedHeadline = headline.getText().toString();
         String savedDetail = detail.getText().toString();
         int savedHeadlineColor = headline.getCurrentTextColor();
+        boolean loadingState = isLoading;
         int spinnerVisibility = spinner.getVisibility();
         int retryVisibility = retry.getVisibility();
         int termuxVisibility = openTermux.getVisibility();
@@ -116,6 +118,7 @@ public final class MainActivity extends Activity {
         headline.setText(savedHeadline);
         detail.setText(savedDetail);
         headline.setTextColor(savedHeadlineColor);
+        setLoading(loadingState);
         spinner.setVisibility(spinnerVisibility);
         retry.setVisibility(retryVisibility);
         openTermux.setVisibility(termuxVisibility);
@@ -189,6 +192,7 @@ public final class MainActivity extends Activity {
         spinParams.bottomMargin = dp(20);
         ProgressBar fallbackSpinner = new ProgressBar(this);
         fallbackSpinner.setIndeterminate(true);
+        fallbackSpinner.setVisibility(isLoading ? View.VISIBLE : View.GONE);
         FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
                 dp(48), dp(48), Gravity.CENTER);
         spinnerFrame.addView(fallbackSpinner, fallbackParams);
@@ -198,13 +202,17 @@ public final class MainActivity extends Activity {
         spinner.setFailureListener(error -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             spinner.setVisibility(View.GONE);
-            fallbackSpinner.setVisibility(View.VISIBLE);
+            fallbackSpinner.setVisibility(isLoading ? View.VISIBLE : View.GONE);
         }));
         spinner.addLottieOnCompositionLoadedListener(composition -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             fallbackSpinner.setVisibility(View.GONE);
-            spinner.setVisibility(View.VISIBLE);
-            spinner.playAnimation();
+            if (isLoading) {
+                spinner.setVisibility(View.VISIBLE);
+                spinner.playAnimation();
+            } else {
+                spinner.setVisibility(View.GONE);
+            }
         }));
         spinner.setAnimation(R.raw.archmobile_loading);
         spinnerFrame.addView(spinner,
@@ -1153,6 +1161,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setLoading(boolean loading) {
+        isLoading = loading;
         spinner.setVisibility(loading ? View.VISIBLE : View.GONE);
         if (loading) {
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
