@@ -305,6 +305,17 @@ verify_repository() {
   log "Repository check completed."
 }
 
+prune_retention() {
+  require_repository
+  (
+    exec 9>"$LOCK_FILE"
+    flock -n 9 || fail "Another Project Vault backup or prune operation is already running."
+    log "Applying retention: keep the last 7 daily, 4 weekly, and 3 monthly snapshots."
+    restic_cmd forget --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune
+    log "Retention completed. Snapshots outside the selected policy were removed."
+  )
+}
+
 write_scheduler() {
   local temp
   temp="$(mktemp "$HOME_DIR/.local/bin/project-vault-scheduler.XXXXXX")"
@@ -400,6 +411,7 @@ case "$ACTION" in
   snapshots) list_snapshots ;;
   restore) restore_to_staging ;;
   check) verify_repository ;;
+  prune) prune_retention ;;
   auto-on) enable_automatic ;;
   auto-off) disable_automatic ;;
   status) show_status ;;
