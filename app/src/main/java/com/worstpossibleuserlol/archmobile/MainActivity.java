@@ -523,7 +523,9 @@ public final class MainActivity extends Activity {
                             null);
                     preferences.edit().putString(ROOTFS_EXPORT_KEY, expectedSha256).commit();
                 }
+                if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
                 runOnUiThread(() -> {
+                    if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
                     setStatus("Importing bundled Arch Linux…",
                             "The official ARM64 root filesystem is staged. Termux will import it locally.");
                     dispatchScript("79-prepare-archmobile.sh", "prepare", true);
