@@ -1096,16 +1096,100 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("Close", null).show();
             return;
         }
-        String[] labels = new String[entries.size()];
-        for (int i = 0; i < entries.size(); i++) {
-            AppStoreEntry entry = entries.get(i);
-            String state = entry.state.replace('-', ' ');
-            labels[i] = entry.name + "  ·  " + state
-                    + (entry.version.isEmpty() ? "" : "  ·  " + entry.version);
-        }
-        new AlertDialog.Builder(this).setTitle(title)
-                .setItems(labels, (dialog, which) -> showArchAppStoreDetails(entries.get(which)))
-                .setNegativeButton("Back", (dialog, which) -> showArchAppStoreMenu()).show();
+        ArrayList<AppStoreEntry> filtered = new ArrayList<>(entries);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.setBackgroundColor(Color.rgb(12, 21, 32));
+
+        EditText filter = new EditText(this);
+        filter.setSingleLine(true);
+        filter.setHint("Filter by app, package or category");
+        filter.setTextColor(Color.rgb(235, 246, 253));
+        filter.setHintTextColor(Color.rgb(130, 154, 173));
+        filter.setTextSize(14);
+        filter.setPadding(dp(14), dp(10), dp(14), dp(10));
+        filter.setBackground(panelBackground(
+                Color.rgb(19, 35, 49), Color.rgb(49, 91, 116), 14));
+        panel.addView(filter, new LinearLayout.LayoutParams(-1, dp(50)));
+
+        TextView count = new TextView(this);
+        count.setText(entries.size() + " applications");
+        count.setTextSize(11);
+        count.setTextColor(Color.rgb(125, 155, 177));
+        count.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.addView(count, new LinearLayout.LayoutParams(-1, -2));
+
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.rgb(34, 55, 72)));
+        list.setDividerHeight(dp(1));
+        list.setSelector(android.R.color.transparent);
+        android.widget.ArrayAdapter<AppStoreEntry> adapter =
+                new android.widget.ArrayAdapter<AppStoreEntry>(this,
+                        android.R.layout.simple_list_item_2, filtered) {
+            @Override public android.view.View getView(int position, android.view.View convertView,
+                                                       android.view.ViewGroup parent) {
+                LinearLayout item;
+                TextView primary;
+                TextView secondary;
+                if (convertView instanceof LinearLayout) {
+                    item = (LinearLayout) convertView;
+                    primary = (TextView) item.getChildAt(0);
+                    secondary = (TextView) item.getChildAt(1);
+                } else {
+                    item = new LinearLayout(MainActivity.this);
+                    item.setOrientation(LinearLayout.VERTICAL);
+                    item.setPadding(dp(14), dp(10), dp(12), dp(10));
+                    primary = new TextView(MainActivity.this);
+                    primary.setTextSize(14);
+                    primary.setTypeface(android.graphics.Typeface.create(
+                            "sans-serif-medium", android.graphics.Typeface.NORMAL));
+                    primary.setTextColor(Color.rgb(225, 240, 250));
+                    secondary = new TextView(MainActivity.this);
+                    secondary.setTextSize(11);
+                    secondary.setTextColor(Color.rgb(138, 165, 185));
+                    secondary.setPadding(0, dp(3), 0, 0);
+                    item.addView(primary, new LinearLayout.LayoutParams(-1, -2));
+                    item.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
+                }
+                AppStoreEntry entry = getItem(position);
+                primary.setText(entry.name + "  ·  " + entry.state.replace('-', ' '));
+                String metadata = entry.packageName + "  ·  " + entry.category;
+                if (!entry.version.isEmpty()) metadata += "  ·  " + entry.version;
+                secondary.setText(metadata);
+                return item;
+            }
+        };
+        list.setAdapter(adapter);
+        panel.addView(list, new LinearLayout.LayoutParams(-1, dp(400)));
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title)
+                .setView(panel)
+                .setNegativeButton("Back", (d, w) -> showArchAppStoreMenu())
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            AppStoreEntry selected = adapter.getItem(position);
+            dialog.dismiss();
+            showArchAppStoreDetails(selected);
+        });
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int countChanged) {
+                String query = s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                filtered.clear();
+                for (AppStoreEntry entry : entries) {
+                    String haystack = (entry.name + " " + entry.packageName + " "
+                            + entry.category + " " + entry.description + " "
+                            + entry.state + " " + entry.version)
+                            .toLowerCase(java.util.Locale.ROOT);
+                    if (haystack.contains(query)) filtered.add(entry);
+                }
+                adapter.notifyDataSetChanged();
+                count.setText(filtered.size() + " of " + entries.size() + " applications");
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        dialog.show();
     }
 
     private void showArchAppStoreDetails(AppStoreEntry entry) {
