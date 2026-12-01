@@ -101,6 +101,7 @@ public final class MainActivity extends Activity {
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (headline == null || detail == null || spinner == null) return;
+        spinner.cancelAnimation();
         String savedHeadline = headline.getText().toString();
         String savedDetail = detail.getText().toString();
         int savedHeadlineColor = headline.getCurrentTextColor();
@@ -1193,6 +1194,7 @@ public final class MainActivity extends Activity {
         stopSession.setVisibility(View.VISIBLE);
         diagnostics.setVisibility(View.VISIBLE);
         runtimeCenter.setVisibility(View.VISIBLE);
+        permissionSettings.setVisibility(View.GONE);
     }
 
     private int dp(int value) {
