@@ -84,6 +84,7 @@ public final class MainActivity extends Activity {
     private Button runtimeCenter;
     private boolean sessionRequested;
     private boolean isLoading;
+    private volatile boolean rootfsWorkCancelled;
     private Button permissionSettings;
     private String pendingScriptAsset;
     private String pendingTask;
@@ -133,6 +134,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        rootfsWorkCancelled = true;
         if (current.get() == this) current.clear();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (spinner != null) spinner.cancelAnimation();
@@ -483,6 +485,7 @@ public final class MainActivity extends Activity {
     }
 
     private void prepareBundledRootfs() {
+        rootfsWorkCancelled = false;
         setLoading(true);
         setStatus("Preparing bundled Arch Linux…",
                 "Checking the included ARM64 filesystem and staging it for Termux.");
@@ -526,8 +529,13 @@ public final class MainActivity extends Activity {
                     dispatchScript("79-prepare-archmobile.sh", "prepare", true);
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> showFailure("Could not stage bundled Arch Linux",
-                        message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry."));
+                if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        showFailure("Could not stage bundled Arch Linux",
+                                message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry.");
+                    }
+                });
             }
         }, "ArchMobile-rootfs-export").start();
     }
@@ -541,7 +549,10 @@ public final class MainActivity extends Activity {
                 if (input == null) return false;
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
-                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+                while ((count = input.read(buffer)) != -1) {
+                    if (rootfsWorkCancelled) throw new IOException("Rootfs verification was cancelled because ArchMobile was closed.");
+                    digest.update(buffer, 0, count);
+                }
             }
         } else {
             File file = new File(new File(
@@ -551,7 +562,10 @@ public final class MainActivity extends Activity {
             try (InputStream input = new java.io.FileInputStream(file)) {
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
-                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+                while ((count = input.read(buffer)) != -1) {
+                    if (rootfsWorkCancelled) throw new IOException("Rootfs verification was cancelled because ArchMobile was closed.");
+                    digest.update(buffer, 0, count);
+                }
             }
         }
         return expectedSha256.equals(toHex(digest.digest()));
@@ -627,6 +641,7 @@ public final class MainActivity extends Activity {
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
                 while ((count = source.read(buffer)) != -1) {
+                    if (rootfsWorkCancelled) throw new IOException("Rootfs staging was cancelled because ArchMobile was closed.");
                     output.write(buffer, 0, count);
                     digest.update(buffer, 0, count);
                     copied += count;
@@ -660,6 +675,7 @@ public final class MainActivity extends Activity {
             byte[] buffer = new byte[1024 * 1024];
             int count;
             while ((count = source.read(buffer)) != -1) {
+                if (rootfsWorkCancelled) throw new IOException("Rootfs staging was cancelled because ArchMobile was closed.");
                 output.write(buffer, 0, count);
                 digest.update(buffer, 0, count);
                 copied += count;
@@ -685,6 +701,7 @@ public final class MainActivity extends Activity {
     }
 
     private void updateRootfsProgress(long copiedBytes) {
+        if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
         if (copiedBytes == 0 || copiedBytes % (64L * 1024 * 1024) >= 1024 * 1024) return;
         final long megabytes = copiedBytes / (1024 * 1024);
         runOnUiThread(() -> setStatus("Staging bundled Arch Linux…",
