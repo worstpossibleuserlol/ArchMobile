@@ -96,4 +96,41 @@ unset MOCK_ACTIVE
 ARCHMOBILE_ACTION=cleanup bash "$script" > "$tmp/cleanup.log"
 [[ -s "$CACHE_MARKER" ]]
 grep -q '^cleaned$' "$CACHE_MARKER"
+# Backup directory symlinks must never redirect writes outside Termux HOME.
+escape_home="$tmp/escape-home"
+escape_target="$tmp/escape-target"
+mkdir -p "$escape_home" "$escape_target"
+ln -s "$escape_target" "$escape_home/ArchMobileBackups"
+if HOME="$escape_home" ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/backup-symlink.log" 2>&1; then
+  echo "Runtime Center unexpectedly wrote backups through a symlinked backup directory" >&2
+  exit 1
+fi
+grep -q 'symlinked ArchMobile backup directory' "$tmp/backup-symlink.log"
+[[ -z "$(find "$escape_target" -mindepth 1 -print -quit)" ]]
+
+# Symlinked backup archives are ignored when selecting the latest backup.
+link_home="$tmp/link-home"
+mkdir -p "$link_home/ArchMobileBackups"
+printf 'outside archive must not be consumed\n' > "$tmp/outside-archive.tar.gz"
+ln -s "$tmp/outside-archive.tar.gz" "$link_home/ArchMobileBackups/archmobile-2099T000000Z-1.tar.gz"
+HOME="$link_home" ARCHMOBILE_ACTION=status bash "$script" > "$tmp/link-status.log"
+grep -q 'Latest backup: none' "$tmp/link-status.log"
+
+# Refuse a valid gzip tarball whose member path escapes the PRoot backup root.
+bad_home="$tmp/bad-archive-home"
+bad_tree="$tmp/bad-archive-tree"
+mkdir -p "$bad_home/ArchMobileBackups" "$bad_tree/archmobile/rootfs"
+printf 'rootfs marker\n' > "$bad_tree/archmobile/rootfs/marker"
+printf 'must not escape\n' > "$bad_tree/outside"
+bad_archive="$bad_home/ArchMobileBackups/archmobile-2099T000000Z-2.tar.gz"
+tar -czf "$bad_archive" -C "$bad_tree" \
+  --transform='s#^outside$#archmobile/../outside#' \
+  outside archmobile/rootfs/marker
+if HOME="$bad_home" ARCHMOBILE_ACTION=restore bash "$script" > "$tmp/bad-archive.log" 2>&1; then
+  echo "Runtime Center unexpectedly accepted a backup containing a parent traversal path" >&2
+  exit 1
+fi
+grep -q 'paths outside the ArchMobile backup root' "$tmp/bad-archive.log"
+[[ ! -s "$RESTORE_MARKER" ]]
+
 echo "ArchMobile Runtime Center safety tests passed."
