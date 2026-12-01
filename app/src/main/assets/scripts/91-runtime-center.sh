@@ -82,10 +82,15 @@ restore(){
   say "Restore and essential rootfs validation completed."
 }
 export_backup(){
+  lock
   archive="$(latest)"; [[ -n "$archive" ]] || fail "No backup is available."
+  verify_archive "$archive"
   [[ -d "$HOME/storage/shared" ]] || fail "Run termux-setup-storage in Termux and grant Android storage permission first."
-  dest="$HOME/storage/shared/Download/ArchMobileBackups"; mkdir -p "$dest"; cp -p "$archive" "$dest/"
-  say "Exported backup to $dest/$(basename "$archive")"
+  dest="$HOME/storage/shared/Download/ArchMobileBackups"; mkdir -p "$dest"
+  target="$dest/$(basename "$archive")"
+  cp -p "$archive" "$target"
+  verify_archive "$target"
+  say "Exported and verified backup: $target"
 }
 cleanup(){
   present || fail "ArchMobile rootfs is not installed."; lock
