@@ -3,7 +3,7 @@ set -Eeuo pipefail
 trap 'status=$?; printf "Runtime contract assertion failed at line %s (exit %s)\\n" "$LINENO" "$status" >&2' ERR
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh 100-gpu-center.sh 101-mobile-workspace.sh 102-linux-workspace.sh 103-termux-access-setup.sh)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh 100-gpu-center.sh 101-mobile-workspace.sh 102-linux-workspace.sh 103-termux-access-setup.sh 104-download-arch-rootfs.sh)
 for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done

@@ -143,123 +143,92 @@ public final class MainActivity extends Activity {
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.setBackgroundColor(Color.rgb(8, 13, 24));
+        scroll.setBackgroundColor(Color.rgb(18, 28, 40));
 
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        root.setGravity(landscape ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(18), dp(18), dp(18), dp(22));
-        root.setBackgroundColor(Color.rgb(8, 13, 24));
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14), dp(10), dp(14), dp(12));
+        root.setBackgroundColor(Color.rgb(18, 28, 40));
+        scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -2));
 
-        LinearLayout information = new LinearLayout(this);
-        information.setOrientation(LinearLayout.VERTICAL);
-        information.setGravity(Gravity.CENTER_HORIZONTAL);
-        information.setPadding(dp(18), dp(18), dp(18), dp(18));
-        information.setBackground(panelBackground(
-                Color.rgb(15, 27, 41), Color.rgb(34, 62, 82), 24));
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        actions.setGravity(Gravity.CENTER_HORIZONTAL);
-        actions.setPadding(dp(16), dp(18), dp(16), dp(16));
-        actions.setBackground(panelBackground(
-                Color.rgb(12, 22, 34), Color.rgb(31, 52, 69), 24));
-
-        if (landscape) {
-            LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, -2, 1.08f);
-            infoParams.rightMargin = dp(10);
-            root.addView(information, infoParams);
-            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 0.92f);
-            actionParams.leftMargin = dp(10);
-            root.addView(actions, actionParams);
-        } else {
-            root.addView(information, new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
-            actionParams.topMargin = dp(14);
-            root.addView(actions, actionParams);
-        }
-
-        LinearLayout brandCard = new LinearLayout(this);
-        brandCard.setOrientation(LinearLayout.HORIZONTAL);
-        brandCard.setGravity(Gravity.CENTER_VERTICAL);
-        brandCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        brandCard.setBackground(panelBackground(
-                Color.rgb(21, 42, 59), Color.rgb(38, 105, 139), 20));
-
-        android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.ic_archmobile_logo);
-        logo.setContentDescription("ArchMobile logo");
-        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(58), dp(58));
-        logoParams.rightMargin = dp(14);
-        brandCard.addView(logo, logoParams);
-
-        LinearLayout brandText = new LinearLayout(this);
-        brandText.setOrientation(LinearLayout.VERTICAL);
-        brandText.setGravity(Gravity.CENTER_VERTICAL);
+        // Desktop top panel: persistent system identity and runtime state.
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(14), dp(10), dp(14), dp(10));
+        top.setBackground(panelBackground(Color.rgb(28, 43, 58), Color.rgb(54, 76, 94), 18));
         TextView brand = new TextView(this);
-        brand.setText("ArchMobile");
-        brand.setTextSize(27);
-        brand.setTextColor(Color.rgb(242, 249, 255));
-        brand.setTypeface(android.graphics.Typeface.create(
-                "sans-serif", android.graphics.Typeface.BOLD));
-        brandText.addView(brand, new LinearLayout.LayoutParams(-1, -2));
+        brand.setText("  ◈  ArchMobile");
+        brand.setTextSize(19);
+        brand.setTextColor(Color.rgb(246, 249, 252));
+        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView system = new TextView(this);
+        system.setText("ARCH LINUX  ·  ARM64");
+        system.setTextSize(10);
+        system.setTextColor(Color.rgb(160, 206, 221));
+        system.setLetterSpacing(0.06f);
+        top.addView(system);
+        root.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Arch Linux ARM64 on Android");
-        subtitle.setTextSize(13);
-        subtitle.setTextColor(Color.rgb(171, 197, 214));
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(3);
-        brandText.addView(subtitle, subtitleParams);
+        LinearLayout desktop = new LinearLayout(this);
+        desktop.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams desktopParams = new LinearLayout.LayoutParams(-1, -2);
+        desktopParams.topMargin = dp(12);
+        root.addView(desktop, desktopParams);
 
-        TextView environmentChip = new TextView(this);
-        environmentChip.setText("ROOTLESS  ·  USERSPACE  ·  ARM64");
-        environmentChip.setTextSize(9);
-        environmentChip.setTextColor(Color.rgb(117, 219, 255));
-        environmentChip.setTypeface(android.graphics.Typeface.create(
-                "sans-serif-medium", android.graphics.Typeface.NORMAL));
-        environmentChip.setLetterSpacing(0.08f);
-        LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-1, -2);
-        chipParams.topMargin = dp(7);
-        brandText.addView(environmentChip, chipParams);
-        brandCard.addView(brandText, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        information.addView(brandCard, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout workspace = new LinearLayout(this);
+        workspace.setOrientation(LinearLayout.VERTICAL);
+        workspace.setPadding(dp(16), dp(18), dp(16), dp(16));
+        workspace.setBackground(panelBackground(Color.rgb(35, 58, 76), Color.rgb(75, 112, 132), 24));
+        LinearLayout.LayoutParams workspaceParams = new LinearLayout.LayoutParams(
+                0, -2, landscape ? 1.65f : 1f);
+        desktop.addView(workspace, workspaceParams);
 
-        TextView statusLabel = makeSectionLabel("LIVE RUNTIME STATUS");
-        LinearLayout.LayoutParams statusLabelParams = new LinearLayout.LayoutParams(-1, -2);
-        statusLabelParams.topMargin = dp(22);
-        statusLabelParams.bottomMargin = dp(9);
-        information.addView(statusLabel, statusLabelParams);
+        TextView welcome = new TextView(this);
+        welcome.setText("Your Linux desktop");
+        welcome.setTextSize(25);
+        welcome.setTextColor(Color.WHITE);
+        welcome.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        workspace.addView(welcome);
+
+        TextView intro = new TextView(this);
+        intro.setText("A familiar Arch Linux workspace, built for touch. Open your tools, manage files, and keep your Linux system in one place.");
+        intro.setTextSize(13);
+        intro.setTextColor(Color.rgb(206, 221, 230));
+        intro.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
+        introParams.topMargin = dp(7);
+        workspace.addView(intro, introParams);
 
         LinearLayout statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.HORIZONTAL);
         statusCard.setGravity(Gravity.CENTER_VERTICAL);
-        statusCard.setPadding(dp(14), dp(15), dp(14), dp(15));
-        statusCard.setBackground(panelBackground(
-                Color.rgb(10, 21, 33), Color.rgb(32, 58, 76), 18));
+        statusCard.setPadding(dp(13), dp(13), dp(13), dp(13));
+        statusCard.setBackground(panelBackground(Color.rgb(22, 39, 54), Color.rgb(75, 108, 126), 17));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(17);
+        workspace.addView(statusCard, statusParams);
 
         FrameLayout spinnerFrame = new FrameLayout(this);
-        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(54), dp(54));
-        spinParams.rightMargin = dp(14);
-        ProgressBar fallbackSpinner = new ProgressBar(this);
-        fallbackSpinner.setIndeterminate(true);
-        fallbackSpinner.setVisibility(isLoading ? View.VISIBLE : View.GONE);
-        FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
-                dp(42), dp(42), Gravity.CENTER);
-        spinnerFrame.addView(fallbackSpinner, fallbackParams);
+        LinearLayout.LayoutParams spinnerParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        spinnerParams.rightMargin = dp(12);
+        ProgressBar fallback = new ProgressBar(this);
+        fallback.setIndeterminate(true);
+        fallback.setVisibility(isLoading ? View.VISIBLE : View.GONE);
+        spinnerFrame.addView(fallback, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         spinner = new LottieAnimationView(this);
         spinner.setVisibility(View.GONE);
         spinner.setRepeatCount(LottieDrawable.INFINITE);
         spinner.setFailureListener(error -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             spinner.setVisibility(View.GONE);
-            fallbackSpinner.setVisibility(isLoading ? View.VISIBLE : View.GONE);
+            fallback.setVisibility(isLoading ? View.VISIBLE : View.GONE);
         }));
         spinner.addLottieOnCompositionLoadedListener(composition -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
-            fallbackSpinner.setVisibility(View.GONE);
+            fallback.setVisibility(View.GONE);
             if (isLoading) {
                 spinner.setVisibility(View.VISIBLE);
                 spinner.playAnimation();
@@ -268,120 +237,130 @@ public final class MainActivity extends Activity {
             }
         }));
         spinner.setAnimation(R.raw.archmobile_loading);
-        spinnerFrame.addView(spinner,
-                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        statusCard.addView(spinnerFrame, spinParams);
+        spinnerFrame.addView(spinner, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        statusCard.addView(spinnerFrame, spinnerParams);
 
         LinearLayout statusText = new LinearLayout(this);
         statusText.setOrientation(LinearLayout.VERTICAL);
-        statusText.setGravity(Gravity.CENTER_VERTICAL);
         headline = new TextView(this);
-        headline.setText("Checking Android and Termux…");
-        headline.setTextSize(17);
-        headline.setTextColor(Color.rgb(70, 205, 255));
-        headline.setTypeface(android.graphics.Typeface.create(
-                "sans-serif-medium", android.graphics.Typeface.NORMAL));
-        statusText.addView(headline, new LinearLayout.LayoutParams(-1, -2));
-
+        headline.setText("Checking your Linux workspace…");
+        headline.setTextSize(16);
+        headline.setTextColor(Color.rgb(143, 224, 204));
+        headline.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        statusText.addView(headline);
         detail = new TextView(this);
-        detail.setText("Preparing your bundled Arch Linux ARM64 system. The first launch imports the filesystem included in this APK.");
-        detail.setTextSize(13);
-        detail.setTextColor(Color.rgb(166, 187, 203));
-        detail.setLineSpacing(dp(3), 1.0f);
+        detail.setText("ArchMobile will check Termux, then download and verify Arch Linux ARM64 when it is not installed.");
+        detail.setTextSize(12);
+        detail.setTextColor(Color.rgb(187, 204, 216));
+        detail.setLineSpacing(dp(3), 1f);
         LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(7);
+        detailParams.topMargin = dp(5);
         statusText.addView(detail, detailParams);
-        statusCard.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        information.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
+        statusCard.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView runtimeNote = new TextView(this);
-        runtimeNote.setText("Your phone keeps running Android. Arch Linux runs in its own userspace through Termux, so there is no root access or reboot to manage.");
-        runtimeNote.setTextSize(12);
-        runtimeNote.setTextColor(Color.rgb(143, 166, 183));
-        runtimeNote.setLineSpacing(dp(3), 1.0f);
-        runtimeNote.setPadding(dp(2), dp(4), dp(2), dp(4));
-        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
-        noteParams.topMargin = dp(15);
-        information.addView(runtimeNote, noteParams);
+        TextView desktopLabel = new TextView(this);
+        desktopLabel.setText("WORKSPACE");
+        desktopLabel.setTextSize(10);
+        desktopLabel.setTextColor(Color.rgb(177, 210, 223));
+        desktopLabel.setLetterSpacing(0.12f);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
+        labelParams.topMargin = dp(20);
+        labelParams.bottomMargin = dp(8);
+        workspace.addView(desktopLabel, labelParams);
 
-        TextView footer = new TextView(this);
-        footer.setText("BUILT FOR ANDROID  ·  POWERED BY ARCH LINUX ARM64");
-        footer.setTextSize(9);
-        footer.setTextColor(Color.rgb(91, 128, 151));
-        footer.setTypeface(android.graphics.Typeface.create(
-                "sans-serif-medium", android.graphics.Typeface.NORMAL));
-        footer.setLetterSpacing(0.07f);
-        footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(20);
-        information.addView(footer, footerParams);
+        LinearLayout shortcuts = new LinearLayout(this);
+        shortcuts.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        workspace.addView(shortcuts, new LinearLayout.LayoutParams(-1, -2));
+        Button terminal = makeButton("Terminal   ›");
+        terminal.setOnClickListener(v -> openTermux());
+        shortcuts.addView(terminal, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button apps = makeButton("App Store   ›");
+        apps.setOnClickListener(v -> showArchAppStoreMenu());
+        LinearLayout.LayoutParams appsParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        if (landscape) appsParams.leftMargin = dp(8); else appsParams.topMargin = dp(7);
+        shortcuts.addView(apps, appsParams);
+        Button files = makeButton("Files & desktop   ›");
+        files.setOnClickListener(v -> showDesktopMenu());
+        LinearLayout.LayoutParams filesParams = new LinearLayout.LayoutParams(-1, dp(48));
+        filesParams.topMargin = dp(7);
+        workspace.addView(files, filesParams);
 
-        TextView actionsTitle = new TextView(this);
-        actionsTitle.setText("Your Linux workspace");
-        actionsTitle.setTextSize(19);
-        actionsTitle.setTextColor(Color.rgb(238, 247, 253));
-        actionsTitle.setTypeface(android.graphics.Typeface.create(
-                "sans-serif", android.graphics.Typeface.BOLD));
-        actions.addView(actionsTitle, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.VERTICAL);
+        tools.setPadding(dp(12), dp(14), dp(12), dp(12));
+        tools.setBackground(panelBackground(Color.rgb(26, 40, 54), Color.rgb(54, 76, 94), 22));
+        LinearLayout.LayoutParams toolsParams = new LinearLayout.LayoutParams(
+                landscape ? 0 : -1, -2, landscape ? 0.95f : 0f);
+        if (landscape) toolsParams.leftMargin = dp(10); else toolsParams.topMargin = dp(10);
+        desktop.addView(tools, toolsParams);
 
-        TextView actionsSubtitle = new TextView(this);
-        actionsSubtitle.setText("Welcome back. Open your Linux space, find useful tools, or check that everything is working.");
-        actionsSubtitle.setTextSize(12);
-        actionsSubtitle.setTextColor(Color.rgb(144, 169, 188));
-        LinearLayout.LayoutParams actionsSubtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        actionsSubtitleParams.topMargin = dp(5);
-        actionsSubtitleParams.bottomMargin = dp(10);
-        actions.addView(actionsSubtitle, actionsSubtitleParams);
+        TextView toolsTitle = new TextView(this);
+        toolsTitle.setText("System menu");
+        toolsTitle.setTextSize(17);
+        toolsTitle.setTextColor(Color.WHITE);
+        toolsTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tools.addView(toolsTitle);
+        TextView toolsHint = new TextView(this);
+        toolsHint.setText("Everything you need to manage your Arch installation.");
+        toolsHint.setTextSize(11);
+        toolsHint.setTextColor(Color.rgb(157, 180, 197));
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+        hintParams.topMargin = dp(4);
+        tools.addView(toolsHint, hintParams);
 
-        retry = makeButton("Try again", true);
+        retry = makeButton("Download / repair Linux", true);
         retry.setVisibility(View.GONE);
         retry.setOnClickListener(v -> {
             if (pendingScriptAsset != null) dispatchPendingCommand();
             else beginLaunch();
         });
-        addButton(actions, retry);
+        addButton(tools, retry);
 
-        openTermux = makeButton("Open Linux in Termux");
+        openTermux = makeButton("Open terminal");
         openTermux.setVisibility(View.GONE);
         openTermux.setOnClickListener(v -> openTermux());
-        addButton(actions, openTermux);
+        addButton(tools, openTermux);
 
         permissionSettings = makeButton("Permissions & setup");
         permissionSettings.setVisibility(View.GONE);
         permissionSettings.setOnClickListener(v -> showPermissionsMenu());
-        addButton(actions, permissionSettings);
+        addButton(tools, permissionSettings);
 
-        stopSession = makeButton("Close Linux session");
+        stopSession = makeButton("Stop Linux session");
         stopSession.setVisibility(View.GONE);
         stopSession.setOnClickListener(v -> stopLinux());
-        addButton(actions, stopSession);
+        addButton(tools, stopSession);
 
-        diagnostics = makeButton("Check that everything is working");
+        diagnostics = makeButton("System health");
         diagnostics.setVisibility(View.GONE);
         diagnostics.setOnClickListener(v -> runDiagnostics());
-        addButton(actions, diagnostics);
+        addButton(tools, diagnostics);
 
-        lastDiagnostics = makeButton("View the last health report");
+        lastDiagnostics = makeButton("Last health report");
         lastDiagnostics.setVisibility(getSharedPreferences(PREFS, MODE_PRIVATE)
                 .contains("last_diagnostics") ? View.VISIBLE : View.GONE);
         lastDiagnostics.setOnClickListener(v -> showSavedDiagnostics());
-        addButton(actions, lastDiagnostics);
+        addButton(tools, lastDiagnostics);
 
-        runtimeCenter = makeButton("Linux tools & settings", true);
-        runtimeCenter.setVisibility(View.GONE);
+        runtimeCenter = makeButton("All Linux settings & tools", true);
         runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
-        addButton(actions, runtimeCenter);
+        addButton(tools, runtimeCenter);
 
-        TextView actionsFooter = new TextView(this);
-        actionsFooter.setText("Explore desktop setup, shared files, app installs, backups, graphics options and workspace tools in Linux tools & settings.");
-        actionsFooter.setTextSize(11);
-        actionsFooter.setTextColor(Color.rgb(117, 144, 164));
-        actionsFooter.setLineSpacing(dp(2), 1.0f);
-        LinearLayout.LayoutParams actionsFooterParams = new LinearLayout.LayoutParams(-1, -2);
-        actionsFooterParams.topMargin = dp(16);
-        actions.addView(actionsFooter, actionsFooterParams);
+        Button startMenu = makeButton("Open ArchMobile menu");
+        startMenu.setOnClickListener(v -> showRuntimeCenter());
+        LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(-1, dp(48));
+        startParams.topMargin = dp(8);
+        tools.addView(startMenu, startParams);
 
-        scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -2));
+        TextView dockCaption = new TextView(this);
+        dockCaption.setText("ARCHMOBILE  /  MOBILE WORKSPACE");
+        dockCaption.setTextSize(9);
+        dockCaption.setTextColor(Color.rgb(135, 163, 183));
+        dockCaption.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams dockCaptionParams = new LinearLayout.LayoutParams(-1, -2);
+        dockCaptionParams.topMargin = dp(14);
+        root.addView(dockCaption, dockCaptionParams);
+
         setContentView(scroll);
     }
 
@@ -447,7 +426,7 @@ public final class MainActivity extends Activity {
         sessionRequested = false;
         setLoading(true);
         setStatus("Getting your Linux space ready…",
-                "Checking that Termux and the Arch Linux files are ready to go.");
+                "Checking Termux and preparing the official Arch Linux ARM64 download if needed.");
         if (!installed(TERMUX)) {
             showFailure("Termux is required",
                     "Install the official Termux app, open it once, then return to ArchMobile. Termux supplies the Linux host runtime; Android is not replaced.");
@@ -479,59 +458,9 @@ public final class MainActivity extends Activity {
     private void downloadArchRootfs() {
         rootfsWorkCancelled = false;
         setLoading(true);
-        setStatus("Preparing bundled Arch Linux…",
-                "Checking the included ARM64 filesystem and staging it for Termux.");
-        new Thread(() -> {
-            try {
-                String manifest = new String(readRootfsAsset("manifest.sha256"),
-                        java.nio.charset.StandardCharsets.UTF_8).trim();
-                Matcher matcher = Pattern.compile("^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
-                        .matcher(manifest);
-                if (!matcher.matches() || !ROOTFS_ASSET.equals(matcher.group(2))) {
-                    throw new IOException("The bundled Arch Linux rootfs manifest is invalid.");
-                }
-                String expectedSha256 = matcher.group(1);
-                android.content.SharedPreferences preferences =
-                        getSharedPreferences(PREFS, MODE_PRIVATE);
-                boolean staged = expectedSha256.equals(
-                        preferences.getString(ROOTFS_EXPORT_KEY, ""))
-                        && downloadExists(ROOTFS_ARCHIVE)
-                        && downloadExists(ROOTFS_SIDECAR)
-                        && isStagedArchiveValid(expectedSha256);
-                if (!staged) {
-                    deleteDownload(ROOTFS_ARCHIVE);
-                    deleteDownload(ROOTFS_SIDECAR);
-                    try (InputStream input = getAssets().open("rootfs/" + ROOTFS_ASSET)) {
-                        String actualSha256 = writeDownload(ROOTFS_ARCHIVE,
-                                "application/gzip", input, expectedSha256);
-                        if (!expectedSha256.equals(actualSha256)) {
-                            deleteDownload(ROOTFS_ARCHIVE);
-                            throw new IOException("The bundled Arch Linux archive failed its SHA-256 check.");
-                        }
-                    }
-                    String sidecar = expectedSha256 + "  " + ROOTFS_ARCHIVE + "\n";
-                    writeDownload(ROOTFS_SIDECAR, "text/plain",
-                            new ByteArrayInputStream(sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                            null);
-                    preferences.edit().putString(ROOTFS_EXPORT_KEY, expectedSha256).commit();
-                }
-                if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
-                runOnUiThread(() -> {
-                    if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
-                    setStatus("Importing bundled Arch Linux…",
-                            "The official ARM64 root filesystem is staged. Termux will import it locally.");
-                    dispatchScript("79-prepare-archmobile.sh", "prepare", true);
-                });
-            } catch (Exception error) {
-                if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        showFailure("Could not stage bundled Arch Linux",
-                                message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry.");
-                    }
-                });
-            }
-        }, "ArchMobile-rootfs-export").start();
+        setStatus("Downloading Arch Linux ARM64…",
+                "ArchMobile is downloading the official generic AArch64 root filesystem, checking its Arch Linux ARM signature, then importing it into your Linux workspace.");
+        dispatchScript("104-download-arch-rootfs.sh", "rootfs-download", true);
     }
 
     private boolean supportsResultCallbacks() {
@@ -1605,16 +1534,6 @@ public final class MainActivity extends Activity {
         dispatchScript(asset, task, false, false, null);
     }
 
-    private byte[] readRootfsAsset(String name) throws IOException {
-        try (InputStream input = getAssets().open("rootfs/" + name);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return output.toByteArray();
-        }
-    }
-
     private byte[] readAsset(String name) throws IOException {
         try (InputStream input = getAssets().open("scripts/" + name);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -1848,7 +1767,16 @@ public final class MainActivity extends Activity {
                     nonEmpty(internalMessage, "", "Termux rejected the command request.") + "\n\n" + guidance);
             return;
         }
-        if ("prepare".equals(task)) {
+        if ("rootfs-download".equals(task)) {
+            if (exitCode == 0) {
+                setStatus("Arch Linux download verified",
+                        "The official signature is valid. Importing the verified ARM64 filesystem now.");
+                dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+            } else {
+                showFailure("Arch Linux download failed",
+                        nonEmpty(stderr, stdout, "The download or official signature check failed. Check your connection and available storage, then retry."));
+            }
+        } else if ("prepare".equals(task)) {
             if (exitCode == 0) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putBoolean(ROOTFS_IMPORTED_KEY, true).apply();
