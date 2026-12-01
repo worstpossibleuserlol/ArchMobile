@@ -171,6 +171,19 @@ if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/no-sources.log" 2>&1; then
 fi
 grep -q 'No project folders are configured' "$tmp/no-sources.log"
 
+# Removing the final configured source must leave a truly empty list, not a newline-only file.
+mkdir -p "$HOME/Projects/Temporary"
+printf '%s\n' '~/Projects/Temporary' > "$tmp/remove-add-input"
+ARCHMOBILE_PROJECT_VAULT_INPUT_FILE="$tmp/remove-add-input" ARCHMOBILE_ACTION=add-source bash "$script" > "$tmp/remove-add.log" 2>&1
+printf '1\n' > "$tmp/remove-input"
+ARCHMOBILE_PROJECT_VAULT_INPUT_FILE="$tmp/remove-input" ARCHMOBILE_ACTION=remove-source bash "$script" > "$tmp/remove.log" 2>&1
+[[ ! -s "$HOME/.config/archmobile/project-vault/sources.list" ]]
+if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/no-sources-after-remove.log" 2>&1; then
+  echo "Project Vault unexpectedly backed up after its final source folder was removed" >&2
+  exit 1
+fi
+grep -q 'No project folders are configured' "$tmp/no-sources-after-remove.log"
+
 # Broken configuration symlinks must be rejected before redirection can create targets.
 for managed_file in sources.list excludes.txt; do
   symlink_home="$tmp/symlink-$managed_file"
