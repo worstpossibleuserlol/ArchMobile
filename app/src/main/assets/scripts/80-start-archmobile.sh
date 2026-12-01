@@ -147,29 +147,31 @@ if [[ -d "$shared_dir" && -r "$shared_dir" && -w "$shared_dir" ]]; then
 fi
 
 
-start_project_vault_scheduler() {
-  if proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc \
-       'test -f "$HOME/.config/archmobile/project-vault/auto-enabled"'; then
-    if proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc '
+# This wrapper runs inside the same long-lived PRoot login as the terminal or desktop.
+# PRoot-Distro uses --kill-on-exit by default, so spawning tmux from a short-lived
+# separate login would terminate the detached scheduler as soon as that login exits.
+readonly GUEST_SESSION_WRAPPER='
 set -Eeuo pipefail
-export TMUX_TMPDIR="$HOME/.cache/archmobile/tmux-sockets"
-mkdir -p "$TMUX_TMPDIR"
-chmod 700 "$TMUX_TMPDIR"
-command -v tmux >/dev/null 2>&1
-test -x "$HOME/.local/bin/archmobile-project-vault-scheduler"
-if ! tmux -L archmobile-vault has-session -t archmobile-project-vault-scheduler 2>/dev/null; then
-  tmux -L archmobile-vault new-session -d -s archmobile-project-vault-scheduler \
-    "$HOME/.local/bin/archmobile-project-vault-scheduler"
-fi
-'; then
-      log_event "Project Vault automatic snapshot scheduler is active."
-    else
-      log_event "Project Vault is enabled, but its scheduler could not be started. Check Runtime Center status."
+if [[ -f "$HOME/.config/archmobile/project-vault/auto-enabled" ]]; then
+  export TMUX_TMPDIR="$HOME/.cache/archmobile/tmux-sockets"
+  mkdir -p "$TMUX_TMPDIR"
+  chmod 700 "$TMUX_TMPDIR"
+  if command -v tmux >/dev/null 2>&1 \
+      && [[ -x "$HOME/.local/bin/archmobile-project-vault-scheduler" ]]; then
+    if ! tmux -L archmobile-vault has-session -t archmobile-project-vault-scheduler 2>/dev/null; then
+      if tmux -L archmobile-vault new-session -d -s archmobile-project-vault-scheduler \
+          "$HOME/.local/bin/archmobile-project-vault-scheduler"; then
+        echo "[ArchMobile] Project Vault automatic snapshots are active."
+      else
+        echo "[ArchMobile] Project Vault scheduler could not start; the Linux session will continue." >&2
+      fi
     fi
+  else
+    echo "[ArchMobile] Project Vault is enabled, but tmux or its scheduler is missing." >&2
   fi
-}
-
-start_project_vault_scheduler
+fi
+exec /bin/bash -lc "$1"
+'
 
 
 desktop_ready=0
@@ -195,7 +197,8 @@ if [[ "$desktop_ready" -eq 1 ]]; then
     if [[ "$ready" -eq 1 ]]; then
       notify starting-session "Opening the Arch Linux desktop."
       run_proot_session proot-distro login "$CONTAINER_NAME" --shared-tmp "${shared_args[@]}" -- \
-        /bin/bash -lc 'export DISPLAY=:1; exec dbus-run-session -- xfce4-session'
+        /bin/bash -lc "$GUEST_SESSION_WRAPPER" archmobile-session \
+        'export DISPLAY=:1; exec dbus-run-session -- xfce4-session'
       exit $?
     fi
     log_event "Termux:X11 did not become ready; falling back to the Arch terminal."
@@ -209,7 +212,10 @@ fi
 
 notify starting-session "Opening the Arch Linux ARM64 terminal."
 if proot-distro login "$CONTAINER_NAME" -- /bin/bash -lc 'test -x "$HOME/.local/bin/archmobile-workspace-launch"'; then
-  run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}" -- /bin/bash -lc 'exec "$HOME/.local/bin/archmobile-workspace-launch"'
+  run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}" -- \
+    /bin/bash -lc "$GUEST_SESSION_WRAPPER" archmobile-session \
+    'exec "$HOME/.local/bin/archmobile-workspace-launch"'
 else
-  run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}"
+  run_proot_session proot-distro login "$CONTAINER_NAME" "${shared_args[@]}" -- \
+    /bin/bash -lc "$GUEST_SESSION_WRAPPER" archmobile-session 'exec /bin/bash -l'
 fi
