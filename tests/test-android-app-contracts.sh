@@ -19,6 +19,7 @@ grep -Fq 'checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANT
 grep -Fq 'Settings.ACTION_APPLICATION_DETAILS_SETTINGS' "$activity"
 grep -Fq 'permissionSettings.setVisibility' "$activity"
 grep -Fq 'clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)' "$activity"
+grep -Fq 'runtimeCenter.setEnabled(!loading)' "$activity"
 grep -Fq '@color/archmobile_icon_background' "$adaptive"
 grep -Fq 'name="archmobile_icon_background">#080D18' "$colors"
 grep -Fq 'android:translateX="188"' "$foreground"
