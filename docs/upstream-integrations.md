@@ -90,3 +90,8 @@ GPU Center exposes these as selectable, experimental backends. The GLES path use
 ## DroidDesk mobile desktop reference
 
 [DroidDesk](https://github.com/orailnoor/DroidDesk), GPL-3.0, inspected at `5dd59ff861cea6995c84d1909e2935f3900e1e37`, is used as a design reference for touch-friendly XFCE settings and shortcuts only. ArchMobile's Mobile Workspace profile is an independent implementation; no DroidDesk source, modified Termux:X11 components, or native binaries are copied. It backs up the managed XFCE scalar values before applying changes and offers a reset action.
+
+
+## DroidDesk-style mobile workspace
+
+[DroidDesk](https://github.com/orailnoor/DroidDesk) is used as a visual and interaction reference only: a compact desktop top panel, a clear workspace area, app shortcuts, and touch-sized controls. ArchMobile's Android UI is independently implemented and retains its own Arch ARM64 + PRoot architecture and existing tools. No DroidDesk app source, modified Termux:X11 components, wallpaper, icons, or binary assets are copied. The inspected DroidDesk repository is GPL-3.0-only; any future source-code reuse would require a separate license and compatibility review.

@@ -73,6 +73,8 @@ grep -Fq "103-termux-access-setup.sh" "$activity"
 grep -Fq "termux-storage-setup" "$activity"
 grep -Fq "storage-required" "$prep"
 grep -Fq "rootfs-required" "$prep"
+grep -Fq '104-download-arch-rootfs.sh' "$activity"
+grep -Fq 'rootfs-download' "$activity"
 grep -Fq "showLinuxWorkspaceMenu" "$activity"
 grep -Fq "102-linux-workspace.sh" "$activity"
 grep -Fq "install-cli" "$scripts/102-linux-workspace.sh"
@@ -170,10 +172,11 @@ grep -Fq 'showArchAppStoreMenu' "$activity"
 grep -Fq '99-arch-app-store.sh' "$activity"
 [[ -s "$root/tests/test-arch-app-store.sh" ]]
 
-# Verify the packaged rootfs manifest is read from the rootfs asset namespace,
-# not the scripts namespace used by the script reader.
-grep -Fq 'readRootfsAsset("manifest.sha256")' "$activity"
-grep -Fq 'getAssets().open("rootfs/" + name)' "$activity"
+# The Android app downloads the signed ARM64 rootfs at runtime; it is not bundled.
+grep -Fq 'dispatchScript("104-download-arch-rootfs.sh", "rootfs-download", true)' "$activity"
+grep -Fq 'SIGNING_KEY=' "$scripts/104-download-arch-rootfs.sh"
+grep -Fq 'gpg --homedir "$GPG_HOME" --batch --verify' "$scripts/104-download-arch-rootfs.sh"
+! grep -Fq 'getAssets().open("rootfs/"' "$activity"
 grep -Fq 'R.raw.archmobile_loading' "$activity"
 grep -Fq 'addLottieOnCompositionLoadedListener' "$activity"
 grep -Fq 'android:icon="@mipmap/ic_archmobile"' "$manifest"
@@ -183,12 +186,12 @@ grep -Fq 'android:icon="@mipmap/ic_archmobile"' "$manifest"
 [[ -s "$root/third_party/licenses/LoadingOverlay-Apache-2.0.txt" ]]
 [[ -s "$root/third_party/licenses/MaliAcceleration-MIT.txt" ]]
 
-grep -Fq 'prepareBundledRootfs' "$activity"
-grep -Fq 'MediaStore.Downloads.EXTERNAL_CONTENT_URI' "$activity"
+grep -Fq 'downloadArchRootfs' "$activity"
+grep -Fq '104-download-arch-rootfs.sh' "$activity"
 grep -Fq 'ROOTFS_IMPORTED_KEY' "$activity"
 ! grep -Fq 'getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)' "$activity"
 grep -Fq 'dispatchScript("79-prepare-archmobile.sh", "prepare", true)' "$activity"
-grep -Fq 'prepareBundledRootfs();' "$activity"
+grep -Fq 'downloadArchRootfs();' "$activity"
 grep -Fq 'exitCode == 25' "$activity"
 grep -Fq 'exitCode == 26' "$activity"
 [[ -s "$root/tests/test-bundled-rootfs.sh" ]]

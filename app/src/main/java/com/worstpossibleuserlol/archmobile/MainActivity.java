@@ -58,10 +58,6 @@ public final class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 4102;
     private static final int ROOTFS_STORAGE_PERMISSION_REQUEST = 4103;
     private static final String ROOTFS_ARCHIVE = "ArchLinuxARM-aarch64-latest.tar.gz";
-    private static final String ROOTFS_ASSET = "ArchLinuxARM-aarch64-latest.rootfs";
-    private static final String ROOTFS_SIDECAR = ROOTFS_ARCHIVE + ".sha256";
-    private static final String ROOTFS_RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/ArchMobile/";
-    private static final String ROOTFS_EXPORT_KEY = "bundled_rootfs_sha256";
     private static final String ROOTFS_IMPORTED_KEY = "bundled_rootfs_imported";
 
     private static final String PATH = "com.termux.RUN_COMMAND_PATH";
@@ -480,7 +476,7 @@ public final class MainActivity extends Activity {
         dispatchScript("79-prepare-archmobile.sh", "prepare", true);
     }
 
-    private void prepareBundledRootfs() {
+    private void downloadArchRootfs() {
         rootfsWorkCancelled = false;
         setLoading(true);
         setStatus("Preparing bundled Arch Linux…",
@@ -536,180 +532,6 @@ public final class MainActivity extends Activity {
                 });
             }
         }, "ArchMobile-rootfs-export").start();
-    }
-
-    private boolean isStagedArchiveValid(String expectedSha256) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        if (Build.VERSION.SDK_INT >= 29) {
-            Uri uri = findDownload(ROOTFS_ARCHIVE);
-            if (uri == null) return false;
-            try (InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) return false;
-                byte[] buffer = new byte[1024 * 1024];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (rootfsWorkCancelled) throw new IOException("Rootfs verification was cancelled because ArchMobile was closed.");
-                    digest.update(buffer, 0, count);
-                }
-            }
-        } else {
-            File file = new File(new File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "ArchMobile"), ROOTFS_ARCHIVE);
-            if (!file.isFile() || !file.canRead()) return false;
-            try (InputStream input = new java.io.FileInputStream(file)) {
-                byte[] buffer = new byte[1024 * 1024];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (rootfsWorkCancelled) throw new IOException("Rootfs verification was cancelled because ArchMobile was closed.");
-                    digest.update(buffer, 0, count);
-                }
-            }
-        }
-        return expectedSha256.equals(toHex(digest.digest()));
-    }
-
-    private String rootfsDownloadSelection() {
-        return MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
-                + MediaStore.MediaColumns.RELATIVE_PATH + "=?";
-    }
-
-    private String[] rootfsDownloadSelectionArgs(String displayName) {
-        return new String[]{displayName, ROOTFS_RELATIVE_PATH};
-    }
-
-    private Uri findDownload(String displayName) {
-        if (Build.VERSION.SDK_INT < 29) return null;
-        try (Cursor cursor = getContentResolver().query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                new String[]{MediaStore.MediaColumns._ID},
-                rootfsDownloadSelection(), rootfsDownloadSelectionArgs(displayName),
-                MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
-            // Ambiguous duplicate rows are never treated as a verified staged file.
-            if (cursor == null || cursor.getCount() != 1 || !cursor.moveToFirst()) return null;
-            long id = cursor.getLong(0);
-            return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
-        } catch (Exception ignored) {
-            // The caller will attempt a fresh staged export and report any real write error.
-        }
-        return null;
-    }
-
-    private boolean downloadExists(String displayName) {
-        if (Build.VERSION.SDK_INT >= 29) return findDownload(displayName) != null;
-        File file = new File(new File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "ArchMobile"), displayName);
-        return file.isFile() && file.canRead();
-    }
-
-    private void deleteDownload(String displayName) {
-        if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                getContentResolver().delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                        rootfsDownloadSelection(), rootfsDownloadSelectionArgs(displayName));
-            } catch (Exception error) {
-                throw new IllegalStateException(
-                        "Could not remove old " + displayName + " entries from Downloads.", error);
-            }
-            return;
-        }
-        File file = new File(new File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "ArchMobile"), displayName);
-        if (file.exists() && !file.delete()) {
-            throw new IllegalStateException("Could not replace " + displayName + " in Downloads.");
-        }
-    }
-
-    private String writeDownload(String displayName, String mimeType,
-                                 InputStream input, String expectedSha256) throws Exception {
-        if (Build.VERSION.SDK_INT < 29) {
-            File directory = new File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "ArchMobile");
-            if (!directory.isDirectory() && !directory.mkdirs()) {
-                throw new IOException("Could not create Downloads/ArchMobile.");
-            }
-            File target = new File(directory, displayName);
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            long copied = 0;
-            try (InputStream source = input;
-                 OutputStream output = new FileOutputStream(target, false)) {
-                byte[] buffer = new byte[1024 * 1024];
-                int count;
-                while ((count = source.read(buffer)) != -1) {
-                    if (rootfsWorkCancelled) throw new IOException("Rootfs staging was cancelled because ArchMobile was closed.");
-                    output.write(buffer, 0, count);
-                    digest.update(buffer, 0, count);
-                    copied += count;
-                    updateRootfsProgress(copied);
-                }
-                output.flush();
-            } catch (Exception error) {
-                target.delete();
-                throw error;
-            }
-            String actual = toHex(digest.digest());
-            if (expectedSha256 != null && !expectedSha256.equals(actual)) {
-                target.delete();
-                throw new IOException("SHA-256 mismatch while staging " + displayName + ".");
-            }
-            return actual;
-        }
-
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, ROOTFS_RELATIVE_PATH);
-        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        if (uri == null) throw new IOException("Android could not create the bundled rootfs file in Downloads.");
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        long copied = 0;
-        try (InputStream source = input;
-             OutputStream output = getContentResolver().openOutputStream(uri, "w")) {
-            if (output == null) throw new IOException("Android could not open the staged rootfs file.");
-            byte[] buffer = new byte[1024 * 1024];
-            int count;
-            while ((count = source.read(buffer)) != -1) {
-                if (rootfsWorkCancelled) throw new IOException("Rootfs staging was cancelled because ArchMobile was closed.");
-                output.write(buffer, 0, count);
-                digest.update(buffer, 0, count);
-                copied += count;
-                updateRootfsProgress(copied);
-            }
-            output.flush();
-        } catch (Exception error) {
-            getContentResolver().delete(uri, null, null);
-            throw error;
-        }
-        String actual = toHex(digest.digest());
-        if (expectedSha256 != null && !expectedSha256.equals(actual)) {
-            getContentResolver().delete(uri, null, null);
-            throw new IOException("SHA-256 mismatch while staging " + displayName + ".");
-        }
-        ContentValues ready = new ContentValues();
-        ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
-        if (getContentResolver().update(uri, ready, null, null) != 1) {
-            getContentResolver().delete(uri, null, null);
-            throw new IOException("Android could not finish publishing the bundled rootfs file.");
-        }
-        return actual;
-    }
-
-    private void updateRootfsProgress(long copiedBytes) {
-        if (rootfsWorkCancelled || isFinishing() || isDestroyed()) return;
-        if (copiedBytes == 0 || copiedBytes % (64L * 1024 * 1024) >= 1024 * 1024) return;
-        final long megabytes = copiedBytes / (1024 * 1024);
-        runOnUiThread(() -> setStatus("Staging bundled Arch Linux…",
-                "Copied " + megabytes + " MiB to Downloads/ArchMobile."));
-    }
-
-    private static String toHex(byte[] value) {
-        StringBuilder result = new StringBuilder(value.length * 2);
-        for (byte item : value) result.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
-        return result.toString();
     }
 
     private boolean supportsResultCallbacks() {
@@ -2047,7 +1869,7 @@ public final class MainActivity extends Activity {
             } else if (exitCode == 25) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
-                prepareBundledRootfs();
+                downloadArchRootfs();
             } else if (exitCode == 26) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();

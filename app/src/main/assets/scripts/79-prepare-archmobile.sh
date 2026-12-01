@@ -80,7 +80,7 @@ if [[ "$container_present" -eq 0 ]]; then
     exit 26
   fi
   if [[ ! -e "$ROOTFS_ARCHIVE" || ! -e "$ROOTFS_CHECKSUM" ]]; then
-    notify rootfs-required "The Arch Linux filesystem needs to be staged again. ArchMobile will copy the verified filesystem bundled with this app."
+    notify rootfs-required "The Arch Linux filesystem is not installed. ArchMobile will download the official ARM64 filesystem and verify its signature."
     exit 25
   fi
   if [[ ! -r "$ROOTFS_ARCHIVE" || ! -r "$ROOTFS_CHECKSUM" ]]; then
