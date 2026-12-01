@@ -142,60 +142,110 @@ public final class MainActivity extends Activity {
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setBackgroundColor(Color.rgb(8, 13, 24));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         root.setGravity(landscape ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(22), dp(22), dp(22), dp(22));
-        root.setBackgroundColor(Color.rgb(16, 24, 32));
+        root.setPadding(dp(18), dp(18), dp(18), dp(22));
+        root.setBackgroundColor(Color.rgb(8, 13, 24));
 
         LinearLayout information = new LinearLayout(this);
         information.setOrientation(LinearLayout.VERTICAL);
-        information.setGravity(Gravity.CENTER);
+        information.setGravity(Gravity.CENTER_HORIZONTAL);
+        information.setPadding(dp(18), dp(18), dp(18), dp(18));
+        information.setBackground(panelBackground(
+                Color.rgb(15, 27, 41), Color.rgb(34, 62, 82), 24));
+
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
-        actions.setGravity(Gravity.CENTER);
+        actions.setGravity(Gravity.CENTER_HORIZONTAL);
+        actions.setPadding(dp(16), dp(18), dp(16), dp(16));
+        actions.setBackground(panelBackground(
+                Color.rgb(12, 22, 34), Color.rgb(31, 52, 69), 24));
 
         if (landscape) {
-            root.addView(information, new LinearLayout.LayoutParams(0, -2, 1.0f));
-            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
-            actionParams.leftMargin = dp(18);
+            LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, -2, 1.08f);
+            infoParams.rightMargin = dp(10);
+            root.addView(information, infoParams);
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 0.92f);
+            actionParams.leftMargin = dp(10);
             root.addView(actions, actionParams);
         } else {
             root.addView(information, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
-            actionParams.topMargin = dp(8);
+            actionParams.topMargin = dp(14);
             root.addView(actions, actionParams);
         }
 
+        LinearLayout brandCard = new LinearLayout(this);
+        brandCard.setOrientation(LinearLayout.HORIZONTAL);
+        brandCard.setGravity(Gravity.CENTER_VERTICAL);
+        brandCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+        brandCard.setBackground(panelBackground(
+                Color.rgb(21, 42, 59), Color.rgb(38, 105, 139), 20));
+
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.ic_archmobile_logo);
+        logo.setContentDescription("ArchMobile logo");
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(58), dp(58));
+        logoParams.rightMargin = dp(14);
+        brandCard.addView(logo, logoParams);
+
+        LinearLayout brandText = new LinearLayout(this);
+        brandText.setOrientation(LinearLayout.VERTICAL);
+        brandText.setGravity(Gravity.CENTER_VERTICAL);
         TextView brand = new TextView(this);
         brand.setText("ArchMobile");
-        brand.setTextSize(32);
-        brand.setTextColor(Color.WHITE);
+        brand.setTextSize(27);
+        brand.setTextColor(Color.rgb(242, 249, 255));
         brand.setTypeface(android.graphics.Typeface.create(
                 "sans-serif", android.graphics.Typeface.BOLD));
-        brand.setGravity(Gravity.CENTER);
-        information.addView(brand, new LinearLayout.LayoutParams(-1, -2));
+        brandText.addView(brand, new LinearLayout.LayoutParams(-1, -2));
 
         TextView subtitle = new TextView(this);
         subtitle.setText("Arch Linux ARM64 on Android");
-        subtitle.setTextSize(14);
-        subtitle.setTextColor(Color.rgb(176, 190, 197));
-        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setTextSize(13);
+        subtitle.setTextColor(Color.rgb(171, 197, 214));
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(8);
-        information.addView(subtitle, subtitleParams);
+        subtitleParams.topMargin = dp(3);
+        brandText.addView(subtitle, subtitleParams);
+
+        TextView environmentChip = new TextView(this);
+        environmentChip.setText("ROOTLESS  ·  USERSPACE  ·  ARM64");
+        environmentChip.setTextSize(9);
+        environmentChip.setTextColor(Color.rgb(117, 219, 255));
+        environmentChip.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        environmentChip.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-1, -2);
+        chipParams.topMargin = dp(7);
+        brandText.addView(environmentChip, chipParams);
+        brandCard.addView(brandText, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        information.addView(brandCard, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView statusLabel = makeSectionLabel("LIVE RUNTIME STATUS");
+        LinearLayout.LayoutParams statusLabelParams = new LinearLayout.LayoutParams(-1, -2);
+        statusLabelParams.topMargin = dp(22);
+        statusLabelParams.bottomMargin = dp(9);
+        information.addView(statusLabel, statusLabelParams);
+
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.HORIZONTAL);
+        statusCard.setGravity(Gravity.CENTER_VERTICAL);
+        statusCard.setPadding(dp(14), dp(15), dp(14), dp(15));
+        statusCard.setBackground(panelBackground(
+                Color.rgb(10, 21, 33), Color.rgb(32, 58, 76), 18));
 
         FrameLayout spinnerFrame = new FrameLayout(this);
-        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(72), dp(72));
-        spinParams.gravity = Gravity.CENTER_HORIZONTAL;
-        spinParams.topMargin = dp(24);
-        spinParams.bottomMargin = dp(20);
+        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(54), dp(54));
+        spinParams.rightMargin = dp(14);
         ProgressBar fallbackSpinner = new ProgressBar(this);
         fallbackSpinner.setIndeterminate(true);
         fallbackSpinner.setVisibility(isLoading ? View.VISIBLE : View.GONE);
         FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
-                dp(48), dp(48), Gravity.CENTER);
+                dp(42), dp(42), Gravity.CENTER);
         spinnerFrame.addView(fallbackSpinner, fallbackParams);
         spinner = new LottieAnimationView(this);
         spinner.setVisibility(View.GONE);
@@ -218,28 +268,70 @@ public final class MainActivity extends Activity {
         spinner.setAnimation(R.raw.archmobile_loading);
         spinnerFrame.addView(spinner,
                 new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        information.addView(spinnerFrame, spinParams);
+        statusCard.addView(spinnerFrame, spinParams);
 
+        LinearLayout statusText = new LinearLayout(this);
+        statusText.setOrientation(LinearLayout.VERTICAL);
+        statusText.setGravity(Gravity.CENTER_VERTICAL);
         headline = new TextView(this);
         headline.setText("Checking Android and Termux…");
         headline.setTextSize(17);
-        headline.setTextColor(Color.rgb(128, 203, 196));
+        headline.setTextColor(Color.rgb(70, 205, 255));
         headline.setTypeface(android.graphics.Typeface.create(
                 "sans-serif-medium", android.graphics.Typeface.NORMAL));
-        headline.setGravity(Gravity.CENTER);
-        information.addView(headline, new LinearLayout.LayoutParams(-1, -2));
+        statusText.addView(headline, new LinearLayout.LayoutParams(-1, -2));
 
         detail = new TextView(this);
         detail.setText("Preparing your bundled Arch Linux ARM64 system. The first launch imports the filesystem included in this APK.");
         detail.setTextSize(13);
-        detail.setTextColor(Color.rgb(176, 190, 197));
-        detail.setGravity(Gravity.CENTER);
-        detail.setLineSpacing(dp(2), 1.0f);
+        detail.setTextColor(Color.rgb(166, 187, 203));
+        detail.setLineSpacing(dp(3), 1.0f);
         LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(12);
-        information.addView(detail, detailParams);
+        detailParams.topMargin = dp(7);
+        statusText.addView(detail, detailParams);
+        statusCard.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        information.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
 
-        retry = makeButton("Retry");
+        TextView runtimeNote = new TextView(this);
+        runtimeNote.setText("Android stays in control. Termux and PRoot-Distro run Arch Linux in userspace—no root access or reboot required.");
+        runtimeNote.setTextSize(12);
+        runtimeNote.setTextColor(Color.rgb(143, 166, 183));
+        runtimeNote.setLineSpacing(dp(3), 1.0f);
+        runtimeNote.setPadding(dp(2), dp(4), dp(2), dp(4));
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+        noteParams.topMargin = dp(15);
+        information.addView(runtimeNote, noteParams);
+
+        TextView footer = new TextView(this);
+        footer.setText("BUILT FOR ANDROID  ·  POWERED BY ARCH LINUX ARM64");
+        footer.setTextSize(9);
+        footer.setTextColor(Color.rgb(91, 128, 151));
+        footer.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        footer.setLetterSpacing(0.07f);
+        footer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
+        footerParams.topMargin = dp(20);
+        information.addView(footer, footerParams);
+
+        TextView actionsTitle = new TextView(this);
+        actionsTitle.setText("Quick actions");
+        actionsTitle.setTextSize(19);
+        actionsTitle.setTextColor(Color.rgb(238, 247, 253));
+        actionsTitle.setTypeface(android.graphics.Typeface.create(
+                "sans-serif", android.graphics.Typeface.BOLD));
+        actions.addView(actionsTitle, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView actionsSubtitle = new TextView(this);
+        actionsSubtitle.setText("Control your Linux session and troubleshoot the runtime.");
+        actionsSubtitle.setTextSize(12);
+        actionsSubtitle.setTextColor(Color.rgb(144, 169, 188));
+        LinearLayout.LayoutParams actionsSubtitleParams = new LinearLayout.LayoutParams(-1, -2);
+        actionsSubtitleParams.topMargin = dp(5);
+        actionsSubtitleParams.bottomMargin = dp(10);
+        actions.addView(actionsSubtitle, actionsSubtitleParams);
+
+        retry = makeButton("Retry setup", true);
         retry.setVisibility(View.GONE);
         retry.setOnClickListener(v -> {
             if (pendingScriptAsset != null) dispatchPendingCommand();
@@ -247,7 +339,7 @@ public final class MainActivity extends Activity {
         });
         addButton(actions, retry);
 
-        openTermux = makeButton("Open Termux");
+        openTermux = makeButton("Switch to Termux");
         openTermux.setVisibility(View.GONE);
         openTermux.setOnClickListener(v -> openTermux());
         addButton(actions, openTermux);
@@ -257,42 +349,66 @@ public final class MainActivity extends Activity {
         permissionSettings.setOnClickListener(v -> openAppSettings());
         addButton(actions, permissionSettings);
 
-        stopSession = makeButton("Stop Arch Linux session");
+        stopSession = makeButton("Stop Linux safely");
         stopSession.setVisibility(View.GONE);
         stopSession.setOnClickListener(v -> stopLinux());
         addButton(actions, stopSession);
 
-        diagnostics = makeButton("Run runtime diagnostics");
+        diagnostics = makeButton("Run 50-point diagnostics");
         diagnostics.setVisibility(View.GONE);
         diagnostics.setOnClickListener(v -> runDiagnostics());
         addButton(actions, diagnostics);
 
-        runtimeCenter = makeButton("Runtime Center");
+        runtimeCenter = makeButton("Open Runtime Center", true);
         runtimeCenter.setVisibility(View.GONE);
         runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
         addButton(actions, runtimeCenter);
 
-        TextView footer = new TextView(this);
-        footer.setText("Android remains the host system · Termux + PRoot-Distro run Linux");
-        footer.setTextSize(11);
-        footer.setTextColor(Color.rgb(120, 144, 156));
-        footer.setGravity(Gravity.CENTER);
-        footer.setLineSpacing(dp(2), 1.0f);
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(24);
-        information.addView(footer, footerParams);
+        TextView actionsFooter = new TextView(this);
+        actionsFooter.setText("Runtime Center includes backups, desktop tools, compatibility, workspace checkpoints, Project Vault and the Arch App Store.");
+        actionsFooter.setTextSize(11);
+        actionsFooter.setTextColor(Color.rgb(117, 144, 164));
+        actionsFooter.setLineSpacing(dp(2), 1.0f);
+        LinearLayout.LayoutParams actionsFooterParams = new LinearLayout.LayoutParams(-1, -2);
+        actionsFooterParams.topMargin = dp(16);
+        actions.addView(actionsFooter, actionsFooterParams);
 
         scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -2));
         setContentView(scroll);
     }
 
+    private TextView makeSectionLabel(String value) {
+        TextView label = new TextView(this);
+        label.setText(value);
+        label.setTextSize(10);
+        label.setTextColor(Color.rgb(87, 178, 216));
+        label.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        label.setLetterSpacing(0.11f);
+        return label;
+    }
+
+    private android.graphics.drawable.GradientDrawable panelBackground(
+            int fillColor, int strokeColor, int radiusDp) {
+        android.graphics.drawable.GradientDrawable surface =
+                new android.graphics.drawable.GradientDrawable();
+        surface.setColor(fillColor);
+        surface.setCornerRadius(dp(radiusDp));
+        surface.setStroke(dp(1), strokeColor);
+        return surface;
+    }
+
     private void addButton(LinearLayout root, Button button) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(10);
+        params.topMargin = dp(9);
         root.addView(button, params);
     }
 
     private Button makeButton(String label) {
+        return makeButton(label, false);
+    }
+
+    private Button makeButton(String label, boolean primary) {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
@@ -300,18 +416,21 @@ public final class MainActivity extends Activity {
         button.setTypeface(android.graphics.Typeface.create(
                 "sans-serif-medium", android.graphics.Typeface.NORMAL));
         button.setLetterSpacing(0.01f);
-        button.setMinHeight(dp(50));
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(52));
         button.setPadding(dp(18), dp(12), dp(18), dp(12));
-        button.setTextColor(Color.rgb(238, 246, 250));
+        button.setTextColor(primary ? Color.rgb(5, 22, 34) : Color.rgb(226, 240, 249));
 
         android.graphics.drawable.GradientDrawable surface =
                 new android.graphics.drawable.GradientDrawable();
-        surface.setColor(Color.rgb(27, 48, 62));
+        surface.setColor(primary ? Color.rgb(62, 194, 240) : Color.rgb(25, 47, 64));
         surface.setCornerRadius(dp(14));
-        surface.setStroke(dp(1), Color.rgb(48, 91, 115));
-        button.setBackground(surface);
-        button.setBackgroundTintList(null);
-        button.setElevation(dp(2));
+        surface.setStroke(dp(1), primary
+                ? Color.rgb(110, 221, 255) : Color.rgb(50, 88, 113));
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(56, 255, 255, 255)),
+                surface, null));
+        button.setElevation(primary ? dp(3) : dp(1));
         return button;
     }
 
@@ -1373,10 +1492,17 @@ public final class MainActivity extends Activity {
         } else if ("diagnostics".equals(task)) {
             setLoading(false);
             headline.setText("Runtime diagnostics completed");
-            detail.setText("Diagnostic output is shown below.");
-            new AlertDialog.Builder(this).setTitle("ArchMobile diagnostics")
-                    .setMessage(nonEmpty(stdout, stderr, "No diagnostic output was returned."))
-                    .setPositiveButton("Close", null).show();
+            detail.setText("The read-only system report is ready. Copy it or share it for troubleshooting.");
+            String report = nonEmpty(stdout, stderr, "No diagnostic output was returned.");
+            AlertDialog.Builder reportDialog = new AlertDialog.Builder(this)
+                    .setTitle("ArchMobile diagnostics")
+                    .setMessage(report.length() > 16000
+                            ? report.substring(0, 16000) + "\n… report truncated in this dialog …"
+                            : report)
+                    .setPositiveButton("Close", null)
+                    .setNeutralButton("Copy report", (dialog, which) -> copyReport(report))
+                    .setNegativeButton("Share", (dialog, which) -> shareReport(report));
+            reportDialog.show();
             retry.setVisibility(View.VISIBLE);
             runtimeCenter.setVisibility(View.VISIBLE);
         } else if (task != null && (task.startsWith("maintenance-app-store-list-")
@@ -1398,6 +1524,30 @@ public final class MainActivity extends Activity {
                     + (success ? " — completed" : " — failed"))
                     .setMessage(output.length() > 12000 ? output.substring(0, 12000) + "\n… output truncated …" : output)
                     .setPositiveButton("Close", null).show();
+        }
+    }
+
+    private void copyReport(String report) {
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "Clipboard is unavailable.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                "ArchMobile diagnostics", report));
+        Toast.makeText(this, "Diagnostics copied to clipboard.", Toast.LENGTH_SHORT).show();
+    }
+
+    private void shareReport(String report) {
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_SUBJECT, "ArchMobile diagnostics");
+        share.putExtra(Intent.EXTRA_TEXT, report);
+        try {
+            startActivity(Intent.createChooser(share, "Share ArchMobile diagnostics"));
+        } catch (Exception error) {
+            Toast.makeText(this, "No app is available to share the report.", Toast.LENGTH_LONG).show();
         }
     }
 
