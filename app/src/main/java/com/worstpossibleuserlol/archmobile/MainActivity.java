@@ -938,7 +938,8 @@ public final class MainActivity extends Activity {
             }
         };
         list.setAdapter(adapter);
-        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, dp(410));
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1,
+                adaptiveDialogListHeight(410));
         panel.addView(list, listParams);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
@@ -968,6 +969,13 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(android.text.Editable s) { }
         });
         dialog.show();
+    }
+
+    private int adaptiveDialogListHeight(int desiredDp) {
+        float density = getResources().getDisplayMetrics().density;
+        int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
+        int availableDp = Math.max(120, screenHeightDp - 270);
+        return dp(Math.min(desiredDp, availableDp));
     }
 
     private void openRuntimeSection(int which) {
@@ -1176,7 +1184,7 @@ public final class MainActivity extends Activity {
             }
         };
         list.setAdapter(adapter);
-        panel.addView(list, new LinearLayout.LayoutParams(-1, dp(400)));
+        panel.addView(list, new LinearLayout.LayoutParams(-1, adaptiveDialogListHeight(400)));
 
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title)
                 .setView(panel)
