@@ -5,6 +5,8 @@ readonly BOX64_REPO="https://github.com/ptitSeb/box64.git"
 readonly BOX64_COMMIT="691a8304aeee112e3038828939a55b8af534073b"
 readonly SOURCE_PARENT="${HOME}/src"
 readonly SOURCE_DIR="${SOURCE_PARENT}/box64"
+readonly BUILD_PARENT="${HOME}/.cache/archmobile"
+readonly BUILD_DIR="${BUILD_PARENT}/box64-build"
 
 if [[ "$(uname -m)" != "aarch64" ]]; then
   echo "Build Box64 from the native Arch Linux ARM64 guest, not from the x86_64 profile." >&2
@@ -38,7 +40,13 @@ if [[ -L "$SOURCE_PARENT" ]]; then
   echo "Refusing to build through a symlinked source directory: $SOURCE_PARENT" >&2
   exit 1
 fi
-mkdir -p "$SOURCE_PARENT"
+for managed_path in "$HOME/.cache" "$BUILD_PARENT" "$BUILD_DIR"; do
+  if [[ -L "$managed_path" ]]; then
+    echo "Refusing to build through a symlinked Box64 build path: $managed_path" >&2
+    exit 1
+  fi
+done
+mkdir -p "$SOURCE_PARENT" "$BUILD_PARENT"
 home_real="$(realpath -e -- "$HOME")" || {
   echo "Could not resolve the Arch home directory." >&2
   exit 1
@@ -50,6 +58,14 @@ source_parent_real="$(realpath -e -- "$SOURCE_PARENT")" || {
 case "$source_parent_real" in
   "$home_real"/*) ;;
   *) echo "The Box64 source directory must remain inside the Arch home directory." >&2; exit 1 ;;
+esac
+build_parent_real="$(realpath -e -- "$BUILD_PARENT")" || {
+  echo "Could not resolve the Box64 build directory." >&2
+  exit 1
+}
+case "$build_parent_real" in
+  "$home_real"/*) ;;
+  *) echo "The Box64 build directory must remain inside the Arch home directory." >&2; exit 1 ;;
 esac
 if [[ -L "$SOURCE_DIR" ]]; then
   echo "Refusing to build through a symlinked Box64 checkout: $SOURCE_DIR" >&2
@@ -73,7 +89,10 @@ fi
 
 # git diff omits untracked files. Use the full porcelain status so stray files
 # cannot be silently mixed into the pinned upstream checkout or overwritten.
-if [[ -n "$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all)" ]]; then
+# The legacy in-tree build/ directory is a generated CMake output folder;
+# exclude it from source cleanliness checks while keeping all other untracked
+# files visible. New builds use the separate managed cache directory below.
+if [[ -n "$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all -- . ':(exclude)build' ':(exclude)build/**')" ]]; then
   echo "The Box64 source checkout contains local or untracked files. Commit or back them up before retrying." >&2
   exit 1
 fi
@@ -83,15 +102,15 @@ git -C "$SOURCE_DIR" fetch --depth=1 origin "$BOX64_COMMIT"
 git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
 
 echo "[Box64] Configuring the ARM64 PRoot build…"
-cmake -S "$SOURCE_DIR" -B "$SOURCE_DIR/build" \
+cmake -S "$SOURCE_DIR" -B "$BUILD_DIR" \
   -DARM64=1 \
   -DCMAKE_C_COMPILER=gcc \
   -DBAD_SIGNAL=ON \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo
 
 echo "[Box64] Compiling with $jobs parallel job(s)…"
-cmake --build "$SOURCE_DIR/build" --parallel "$jobs"
-cmake --install "$SOURCE_DIR/build" --prefix /usr/local
+cmake --build "$BUILD_DIR" --parallel "$jobs"
+cmake --install "$BUILD_DIR" --prefix /usr/local
 
 command -v box64 >/dev/null 2>&1 || {
   echo "Box64 installation completed without a box64 executable on PATH." >&2
