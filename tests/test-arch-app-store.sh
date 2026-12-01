@@ -12,7 +12,7 @@ export PACMAN_LOG="$tmp/pacman.log"
 
 cat > "$tmp/bin/uname" <<'MOCK'
 #!/usr/bin/env bash
-if [[ "\${1:-}" == "-m" ]]; then
+if [[ "${1:-}" == "-m" ]]; then
   echo aarch64
 else
   /usr/bin/uname "$@"
@@ -21,11 +21,11 @@ MOCK
 
 cat > "$tmp/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
-if [[ "\${1:-}" == "ps" ]]; then
+if [[ "${1:-}" == "ps" ]]; then
   echo "PID CONTAINER"
   exit 0
 fi
-if [[ "\${1:-}" == "login" && "\${2:-}" == "archmobile" ]]; then
+if [[ "${1:-}" == "login" && "${2:-}" == "archmobile" ]]; then
   shift 5
   /bin/bash -c "$1"
   exit $?
@@ -53,10 +53,10 @@ Architecture    : $arch
 INFO
     ;;
   -Q)
-    if [[ "\${2:-}" == "gimp" ]]; then echo "gimp 3.2.6-1"; else exit 1; fi
+    if [[ "${2:-}" == "gimp" ]]; then echo "gimp 3.2.6-1"; else exit 1; fi
     ;;
   -Sgq)
-    if [[ "\${2:-}" == "xfce4" ]]; then
+    if [[ "${2:-}" == "xfce4" ]]; then
       printf 'xfce4-session\nxfce4-panel\n'
     else
       exit 1
