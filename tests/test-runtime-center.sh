@@ -48,7 +48,45 @@ ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/backup.log"
 backup="$(find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-20*.tar.gz' | head -n1)"
 [[ -s "$backup" ]]
 gzip -t "$backup"
-tar -tzf "$backup" | grep -q '^archmobile/rootfs/marker$'
+tar -tzf "$backup" | grep -q '^archmobile/rootfs/markerARCHMOBILE_ACTION=restore bash "$script" > "$tmp/restore.log"
+[[ -s "$RESTORE_MARKER" ]]
+grep -q 'archmobile-before-restore-' "$tmp/restore.log"
+find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-before-restore-*.tar.gz' | grep -q .
+export MOCK_ACTIVE=1
+if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/blocked.log" 2>&1; then
+  echo "backup unexpectedly ran during an active session" >&2
+  exit 1
+fi
+grep -q 'session is active' "$tmp/blocked.log"
+unset MOCK_ACTIVE
+ARCHMOBILE_ACTION=cleanup bash "$script" > "$tmp/cleanup.log"
+[[ -s "$CACHE_MARKER" ]]
+grep -q '^cleaned$' "$CACHE_MARKER"
+echo "ArchMobile Runtime Center safety tests passed."
+
+
+mkdir -p "$HOME/storage/shared"
+ARCHMOBILE_ACTION=export bash "$script" > "$tmp/export.log"
+exported="$HOME/storage/shared/Download/ArchMobileBackups/$(basename "$backup")"
+[[ -s "$exported" ]]
+gzip -t "$exported"
+tar -tzf "$exported" | grep -q '^archmobile/rootfs/markerARCHMOBILE_ACTION=restore bash "$script" > "$tmp/restore.log"
+[[ -s "$RESTORE_MARKER" ]]
+grep -q 'archmobile-before-restore-' "$tmp/restore.log"
+find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-before-restore-*.tar.gz' | grep -q .
+export MOCK_ACTIVE=1
+if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/blocked.log" 2>&1; then
+  echo "backup unexpectedly ran during an active session" >&2
+  exit 1
+fi
+grep -q 'session is active' "$tmp/blocked.log"
+unset MOCK_ACTIVE
+ARCHMOBILE_ACTION=cleanup bash "$script" > "$tmp/cleanup.log"
+[[ -s "$CACHE_MARKER" ]]
+grep -q '^cleaned$' "$CACHE_MARKER"
+echo "ArchMobile Runtime Center safety tests passed."
+
+grep -q 'Exported and verified backup' "$tmp/export.log"
 ARCHMOBILE_ACTION=restore bash "$script" > "$tmp/restore.log"
 [[ -s "$RESTORE_MARKER" ]]
 grep -q 'archmobile-before-restore-' "$tmp/restore.log"
