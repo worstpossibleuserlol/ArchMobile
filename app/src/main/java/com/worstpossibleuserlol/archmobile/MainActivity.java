@@ -938,7 +938,7 @@ public final class MainActivity extends Activity {
         } catch (RuntimeException error) {
             if (operationToken != null) removePendingToken(this, operationToken);
             showFailure("Termux could not be started",
-                    nonEmpty(message(error), "Android rejected the Termux command request.")
+                    nonEmpty(message(error), "", "Android rejected the Termux command request.")
                             + "\n\nIn Termux, set allow-external-apps = true in ~/.termux/termux.properties, save it, then run termux-reload-settings.");
         }
     }
@@ -2023,7 +2023,7 @@ public final class MainActivity extends Activity {
                     ? "Open Termux and edit ~/.termux/termux.properties. Add allow-external-apps = true, save, then run termux-reload-settings. This setting allows ArchMobile to execute commands inside Termux."
                     : "Check the Termux command permission in Android app settings. Open Permissions & setup for guided steps.";
             showFailure("Termux could not run the command",
-                    nonEmpty(internalMessage, "Termux rejected the command request.") + "\n\n" + guidance);
+                    nonEmpty(internalMessage, "", "Termux rejected the command request.") + "\n\n" + guidance);
             return;
         }
         if ("prepare".equals(task)) {
@@ -2071,12 +2071,12 @@ public final class MainActivity extends Activity {
             if (exitCode == 0) {
                 headline.setTextColor(Color.rgb(128, 203, 196));
                 setStatus("Termux external commands are enabled",
-                        nonEmpty(stdout, "Termux is ready to receive commands from ArchMobile."));
+                        nonEmpty(stdout, "", "Termux is ready to receive commands from ArchMobile."));
                 runtimeCenter.setVisibility(View.VISIBLE);
                 permissionSettings.setVisibility(View.VISIBLE);
             } else if (exitCode == 20) {
                 showFailure("One Termux setting still needs attention",
-                        nonEmpty(stdout, "Set allow-external-apps = true in ~/.termux/termux.properties, save the file, then run termux-reload-settings."));
+                        nonEmpty(stdout, "", "Set allow-external-apps = true in ~/.termux/termux.properties, save the file, then run termux-reload-settings."));
             } else {
                 showFailure("Could not check Termux settings",
                         nonEmpty(stderr, stdout, "The Termux settings check could not be completed."));
