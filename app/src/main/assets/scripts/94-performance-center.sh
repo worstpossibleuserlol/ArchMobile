@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
-action="\${ARCHMOBILE_ACTION:-report}"
+action="${ARCHMOBILE_ACTION:-report}"
 [[ "$action" == report || "$action" == status ]] || { echo "Unknown performance action: $action" >&2; exit 2; }
 
 echo "=== ArchMobile Performance & Resource Report ==="
