@@ -977,7 +977,12 @@ public final class MainActivity extends Activity {
             case 2: showDesktopMenu(); break;
             case 3: showCompatibilityMenu(); break;
             case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
-            case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
+            case 5:
+                confirmRuntimeAction("Install terminal tools?",
+                        "ArchMobile will install nnn, btop, Fastfetch, fzf and bat in the ARM64 guest. This downloads packages and uses internal storage.",
+                        "Install tools", () ->
+                                runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"));
+                break;
             case 6: showRecoveryMenu(); break;
             case 7: showWorkspaceMenu(); break;
             case 8: showProjectVaultMenu(); break;
@@ -1382,7 +1387,30 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Runtime health & updates")
                 .setItems(items, (dialog, which) -> {
                     String[] actions = {"status", "integrity", "update", "repair", "cleanup", "upgrade-host"};
-                    runMaintenance("91-runtime-center.sh", actions[which], false, "runtime-" + actions[which]);
+                    String action = actions[which];
+                    if ("update".equals(action)) {
+                        confirmRuntimeAction("Update Arch Linux?",
+                                "Runs a full pacman system upgrade (pacman -Syu). Installed packages and dependencies may change. Save important work and close Linux first.",
+                                "Update system", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                    } else if ("repair".equals(action)) {
+                        confirmRuntimeAction("Refresh package databases and repair?",
+                                "Runs pacman -Syyu followed by a package database check. This refreshes repository metadata and upgrades packages. It can use significant storage and network data.",
+                                "Run repair pass", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                    } else if ("cleanup".equals(action)) {
+                        confirmRuntimeAction("Clean package caches?",
+                                "Removes cached package archives and only orphaned PRoot images supported by your PRoot-Distro version. Installed apps and your home files are kept.",
+                                "Clean safe caches", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                    } else if ("upgrade-host".equals(action)) {
+                        confirmRuntimeAction("Update Termux PRoot runtime?",
+                                "Runs pkg update and reinstalls the Termux proot and proot-distro packages. This changes the Android-side Linux host tools, not the Arch guest.",
+                                "Update host tools", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                    } else {
+                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action);
+                    }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
 
@@ -1417,7 +1445,20 @@ public final class MainActivity extends Activity {
                 .setItems(items, (dialog, which) -> {
                     String[] actions = {"install", "dpi-96", "dpi-120", "dpi-144", "keyboard",
                             "mouse", "display", "file-manager", "share", "clipboard"};
-                    runMaintenance("92-desktop-center.sh", actions[which], false, "desktop-" + actions[which]);
+                    String action = actions[which];
+                    if ("install".equals(action)) {
+                        confirmRuntimeAction("Install XFCE desktop?",
+                                "This installs XFCE, desktop utilities, Termux:X11 and Termux:API. The download can be large and requires free internal storage. The matching Termux:X11 Android companion app must also be installed.",
+                                "Install desktop", () ->
+                                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action));
+                    } else if ("clipboard".equals(action)) {
+                        confirmRuntimeAction("Install clipboard helpers?",
+                                "This checks for the Termux:API Android companion and installs two explicit clipboard commands inside Arch Linux. It does not enable continuous X11 clipboard synchronization.",
+                                "Continue", () ->
+                                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action));
+                    } else {
+                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action);
+                    }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
 
@@ -1431,19 +1472,35 @@ public final class MainActivity extends Activity {
                             runMaintenance("93-compatibility-center.sh", "status", false, "compatibility-report");
                             break;
                         case 1:
-                            runMaintenance("81-install-x86_64-arch.sh", null, false, "install-qemu-x86_64");
+                            confirmRuntimeAction("Install x86_64 Arch Linux?",
+                                    "This downloads a separate x86_64 Arch userspace and installs QEMU user-mode emulation. It needs substantial storage and runs slower than native ARM64 applications.",
+                                    "Install x86_64", () ->
+                                            runMaintenance("81-install-x86_64-arch.sh", null, false, "install-qemu-x86_64"));
                             break;
                         case 2:
                             startInteractiveScript("82-open-x86_64-arch.sh", "x86_64-session");
                             break;
                         case 3:
-                            runMaintenance("90-build-box64.sh", null, true, "build-box64", true);
+                            confirmRuntimeAction("Build Box64?",
+                                    "This downloads pinned Box64 source code and compiles it inside the ARM64 Arch guest. It may take a while and use significant CPU, memory and storage. The build uses a conservative automatic parallel-job limit.",
+                                    "Build Box64", () ->
+                                            runMaintenance("90-build-box64.sh", null, true, "build-box64", true));
                             break;
                         case 4:
                             runMaintenance("95-install-app-profiles.sh", null, true, "install-app-profiles", true);
                             break;
                     }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+
+    private void confirmRuntimeAction(String title, String explanation, String confirmLabel,
+                                      Runnable confirmedAction) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(explanation)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(confirmLabel, (dialog, which) -> confirmedAction.run())
+                .show();
     }
 
     private void runMaintenance(String asset, String action, boolean guest, String task) {
