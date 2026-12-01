@@ -13,7 +13,11 @@ umask 077
 
 rotate_log() {
   local size
-  size="$(wc -c < "$LOG_FILE" 2>/dev/null || printf '0')"
+  if [[ -f "$LOG_FILE" ]]; then
+    size="$(wc -c < "$LOG_FILE")"
+  else
+    size=0
+  fi
   if [[ "$size" =~ ^[0-9]+$ ]] && (( size > 1048576 )); then
     mv -f "$LOG_FILE.2" "$LOG_FILE.3" 2>/dev/null || true
     mv -f "$LOG_FILE.1" "$LOG_FILE.2" 2>/dev/null || true
