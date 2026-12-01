@@ -168,4 +168,16 @@ for managed_file in sources.list excludes.txt; do
   grep -q "must not be a symlink: $symlink_config/$managed_file" "$tmp/symlink-$managed_file.log"
 done
 
+# Managed directories must not escape HOME through a symlinked parent such as ~/.config.
+symlink_parent_home="$tmp/symlink-parent-home"
+outside_config="$tmp/outside-config"
+mkdir -p "$symlink_parent_home" "$outside_config"
+ln -s "$outside_config" "$symlink_parent_home/.config"
+if HOME="$symlink_parent_home" ARCHMOBILE_ACTION=status bash "$script" > "$tmp/symlink-parent.log" 2>&1; then
+  echo "Project Vault unexpectedly followed a symlinked ~/.config parent" >&2
+  exit 1
+fi
+[[ ! -e "$outside_config/archmobile/project-vault/sources.list" ]]
+grep -q 'must resolve inside the Arch Linux home directory' "$tmp/symlink-parent.log"
+
 echo "ArchMobile Project Vault tests passed."
