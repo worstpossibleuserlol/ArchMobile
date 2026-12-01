@@ -40,6 +40,9 @@ jobs:
       - name: Test per-app profile path and symlink safety
         run: bash tests/test-app-profiles.sh
 
+      - name: Test Desktop Center settings path and symlink safety
+        run: bash tests/test-desktop-center.sh
+
       - name: Test Project Vault encrypted snapshot and restore safety
         run: bash tests/test-project-vault.sh
 
