@@ -81,15 +81,47 @@ public final class MainActivity extends Activity {
     private Button runtimeCenter;
     private String token;
     private boolean sessionRequested;
+    private Button permissionSettings;
+    private String pendingScriptAsset;
+    private String pendingTask;
+    private String pendingAction;
+    private String pendingStoreValue;
+    private boolean pendingBackground;
+    private boolean pendingGuest;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         current = new WeakReference<>(this);
         getWindow().setStatusBarColor(Color.rgb(16, 24, 32));
         getWindow().setNavigationBarColor(Color.rgb(16, 24, 32));
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         makeLoadingScreen();
         beginLaunch();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (headline == null || detail == null || spinner == null) return;
+        String savedHeadline = headline.getText().toString();
+        String savedDetail = detail.getText().toString();
+        int savedHeadlineColor = headline.getCurrentTextColor();
+        int spinnerVisibility = spinner.getVisibility();
+        int retryVisibility = retry.getVisibility();
+        int termuxVisibility = openTermux.getVisibility();
+        int stopVisibility = stopSession.getVisibility();
+        int diagnosticsVisibility = diagnostics.getVisibility();
+        int runtimeVisibility = runtimeCenter.getVisibility();
+        int permissionVisibility = permissionSettings.getVisibility();
+        makeLoadingScreen();
+        headline.setText(savedHeadline);
+        detail.setText(savedDetail);
+        headline.setTextColor(savedHeadlineColor);
+        spinner.setVisibility(spinnerVisibility);
+        retry.setVisibility(retryVisibility);
+        openTermux.setVisibility(termuxVisibility);
+        stopSession.setVisibility(stopVisibility);
+        diagnostics.setVisibility(diagnosticsVisibility);
+        runtimeCenter.setVisibility(runtimeVisibility);
+        permissionSettings.setVisibility(permissionVisibility);
     }
 
     @Override protected void onDestroy() {
@@ -100,11 +132,37 @@ public final class MainActivity extends Activity {
     }
 
     private void makeLoadingScreen() {
+        boolean landscape = getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(dp(26), dp(30), dp(26), dp(30));
+        root.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        root.setGravity(landscape ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(22), dp(22), dp(22), dp(22));
         root.setBackgroundColor(Color.rgb(16, 24, 32));
+
+        LinearLayout information = new LinearLayout(this);
+        information.setOrientation(LinearLayout.VERTICAL);
+        information.setGravity(Gravity.CENTER);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setGravity(Gravity.CENTER);
+
+        if (landscape) {
+            root.addView(information, new LinearLayout.LayoutParams(0, -2, 1.0f));
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
+            actionParams.leftMargin = dp(18);
+            root.addView(actions, actionParams);
+        } else {
+            root.addView(information, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
+            actionParams.topMargin = dp(8);
+            root.addView(actions, actionParams);
+        }
 
         TextView brand = new TextView(this);
         brand.setText("ArchMobile");
@@ -112,7 +170,7 @@ public final class MainActivity extends Activity {
         brand.setTextColor(Color.WHITE);
         brand.setTypeface(null, android.graphics.Typeface.BOLD);
         brand.setGravity(Gravity.CENTER);
-        root.addView(brand, new LinearLayout.LayoutParams(-1, -2));
+        information.addView(brand, new LinearLayout.LayoutParams(-1, -2));
 
         TextView subtitle = new TextView(this);
         subtitle.setText("Arch Linux ARM64 on Android");
@@ -121,15 +179,13 @@ public final class MainActivity extends Activity {
         subtitle.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
         subtitleParams.topMargin = dp(8);
-        root.addView(subtitle, subtitleParams);
+        information.addView(subtitle, subtitleParams);
 
-        // Apache-2.0 Lottie spinner adapted from MohamedAbulgasem/LoadingOverlay.
-        // Keep the native progress indicator visible until the animation has parsed.
         FrameLayout spinnerFrame = new FrameLayout(this);
         LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(72), dp(72));
         spinParams.gravity = Gravity.CENTER_HORIZONTAL;
-        spinParams.topMargin = dp(32);
-        spinParams.bottomMargin = dp(24);
+        spinParams.topMargin = dp(24);
+        spinParams.bottomMargin = dp(20);
         ProgressBar fallbackSpinner = new ProgressBar(this);
         fallbackSpinner.setIndeterminate(true);
         FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
@@ -152,7 +208,7 @@ public final class MainActivity extends Activity {
         spinner.setAnimation(R.raw.archmobile_loading);
         spinnerFrame.addView(spinner,
                 new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        root.addView(spinnerFrame, spinParams);
+        information.addView(spinnerFrame, spinParams);
 
         headline = new TextView(this);
         headline.setText("Checking Android and Termux…");
@@ -160,51 +216,63 @@ public final class MainActivity extends Activity {
         headline.setTextColor(Color.rgb(128, 203, 196));
         headline.setTypeface(null, android.graphics.Typeface.BOLD);
         headline.setGravity(Gravity.CENTER);
-        root.addView(headline, new LinearLayout.LayoutParams(-1, -2));
+        information.addView(headline, new LinearLayout.LayoutParams(-1, -2));
 
         detail = new TextView(this);
         detail.setText("Preparing your bundled Arch Linux ARM64 system. The first launch imports the filesystem included in this APK.");
         detail.setTextSize(13);
         detail.setTextColor(Color.rgb(176, 190, 197));
         detail.setGravity(Gravity.CENTER);
+        detail.setLineSpacing(dp(2), 1.0f);
         LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
         detailParams.topMargin = dp(12);
-        root.addView(detail, detailParams);
+        information.addView(detail, detailParams);
 
-        retry = makeButton("Retry launch");
+        retry = makeButton("Retry");
         retry.setVisibility(View.GONE);
-        retry.setOnClickListener(v -> beginLaunch());
-        addButton(root, retry);
+        retry.setOnClickListener(v -> {
+            if (pendingScriptAsset != null) dispatchPendingCommand();
+            else beginLaunch();
+        });
+        addButton(actions, retry);
 
         openTermux = makeButton("Open Termux");
         openTermux.setVisibility(View.GONE);
         openTermux.setOnClickListener(v -> openTermux());
-        addButton(root, openTermux);
+        addButton(actions, openTermux);
+
+        permissionSettings = makeButton("Open ArchMobile permissions");
+        permissionSettings.setVisibility(View.GONE);
+        permissionSettings.setOnClickListener(v -> openAppSettings());
+        addButton(actions, permissionSettings);
 
         stopSession = makeButton("Stop Arch Linux session");
         stopSession.setVisibility(View.GONE);
         stopSession.setOnClickListener(v -> stopLinux());
-        addButton(root, stopSession);
+        addButton(actions, stopSession);
 
         diagnostics = makeButton("Run runtime diagnostics");
         diagnostics.setVisibility(View.GONE);
         diagnostics.setOnClickListener(v -> runDiagnostics());
-        addButton(root, diagnostics);
+        addButton(actions, diagnostics);
 
         runtimeCenter = makeButton("Runtime Center");
         runtimeCenter.setVisibility(View.GONE);
         runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
-        addButton(root, runtimeCenter);
+        addButton(actions, runtimeCenter);
 
         TextView footer = new TextView(this);
         footer.setText("Android remains the host system · Termux + PRoot-Distro run Linux");
         footer.setTextSize(11);
         footer.setTextColor(Color.rgb(120, 144, 156));
         footer.setGravity(Gravity.CENTER);
+        footer.setLineSpacing(dp(2), 1.0f);
         LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(40);
-        root.addView(footer, footerParams);
-        setContentView(root);
+        footerParams.topMargin = dp(24);
+        information.addView(footer, footerParams);
+
+        scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -1));
+        setContentView(scroll);
     }
 
     private void addButton(LinearLayout root, Button button) {
@@ -238,8 +306,8 @@ public final class MainActivity extends Activity {
                     "ArchMobile needs Termux 0.109 or newer for command-result callbacks. Update Termux and retry.");
             return;
         }
-        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{RUN_PERMISSION}, PERMISSION_REQUEST);
+        if (checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            requestTermuxPermission();
             return;
         }
         if (Build.VERSION.SDK_INT < 29
@@ -492,10 +560,50 @@ public final class MainActivity extends Activity {
         }
         if (request != PERMISSION_REQUEST) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            beginLaunch();
+            if (pendingScriptAsset != null) dispatchPendingCommand();
+            else beginLaunch();
         } else {
             showFailure("Termux permission is required",
-                    "Allow “Run commands in Termux environment” in Android Settings → Apps → ArchMobile → Permissions, then tap Retry.");
+                    "Permission was not granted. Tap Open ArchMobile permissions, allow “Run commands in Termux environment”, return here, and tap Retry.");
+        }
+    }
+
+    private void requestTermuxPermission() {
+        try {
+            requestPermissions(new String[]{RUN_PERMISSION}, PERMISSION_REQUEST);
+        } catch (RuntimeException error) {
+            showFailure("Could not request Termux permission",
+                    message(error) + "\n\nOpen ArchMobile app permissions and allow “Run commands in Termux environment”.");
+        }
+    }
+
+    private void dispatchPendingCommand() {
+        if (pendingScriptAsset == null) {
+            beginLaunch();
+            return;
+        }
+        String asset = pendingScriptAsset;
+        String task = pendingTask;
+        boolean background = pendingBackground;
+        boolean guest = pendingGuest;
+        String action = pendingAction;
+        String storeValue = pendingStoreValue;
+        pendingScriptAsset = null;
+        pendingTask = null;
+        pendingBackground = false;
+        pendingGuest = false;
+        pendingAction = null;
+        pendingStoreValue = null;
+        dispatchScript(asset, task, background, guest, action, storeValue);
+    }
+
+    private void openAppSettings() {
+        try {
+            Intent settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null));
+            startActivity(settings);
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not open ArchMobile app settings.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -509,6 +617,18 @@ public final class MainActivity extends Activity {
 
     private void dispatchScript(String asset, String task, boolean background, boolean guest,
                                 String action, String storeValue) {
+        if (checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            pendingScriptAsset = asset;
+            pendingTask = task;
+            pendingBackground = background;
+            pendingGuest = guest;
+            pendingAction = action;
+            pendingStoreValue = storeValue;
+            showFailure("Termux permission required",
+                    "ArchMobile needs permission to run commands in Termux. Approve the Android permission request, or open ArchMobile app permissions and allow “Run commands in Termux environment”, then retry.");
+            requestTermuxPermission();
+            return;
+        }
         try {
             if (action != null && !action.matches("[a-z0-9-]+")) throw new IOException("Invalid runtime action.");
             if (storeValue != null && !storeValue.matches("[A-Za-z0-9@._+ -]{1,80}")) {
@@ -1026,7 +1146,12 @@ public final class MainActivity extends Activity {
 
     private void setLoading(boolean loading) {
         spinner.setVisibility(loading ? View.VISIBLE : View.GONE);
-        if (loading) headline.setTextColor(Color.rgb(128, 203, 196));
+        if (loading) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            headline.setTextColor(Color.rgb(128, 203, 196));
+        } else {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         retry.setVisibility(View.GONE);
     }
 
@@ -1039,6 +1164,7 @@ public final class MainActivity extends Activity {
     private void hideActions() {
         retry.setVisibility(View.GONE);
         openTermux.setVisibility(View.GONE);
+        permissionSettings.setVisibility(View.GONE);
         stopSession.setVisibility(View.GONE);
         diagnostics.setVisibility(View.GONE);
         runtimeCenter.setVisibility(View.GONE);
@@ -1054,6 +1180,9 @@ public final class MainActivity extends Activity {
         diagnostics.setVisibility(View.VISIBLE);
         runtimeCenter.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.GONE);
+        permissionSettings.setVisibility(
+                checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED
+                        ? View.GONE : View.VISIBLE);
     }
 
     private void showRunning() {
