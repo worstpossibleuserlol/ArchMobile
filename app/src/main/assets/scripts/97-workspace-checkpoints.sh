@@ -58,6 +58,7 @@ secure_state() {
 
 clone_pinned() {
   local label="$1" url="$2" commit="$3" destination="$4" staging actual_url actual_commit
+  [[ ! -L "$destination" ]] || fail "The $label plugin path is a symlink; refusing to source code through it: $destination"
   if [[ -d "$destination" ]]; then
     actual_url="$(git -C "$destination" remote get-url origin 2>/dev/null || true)"
     actual_commit="$(git -C "$destination" rev-parse HEAD 2>/dev/null || true)"
