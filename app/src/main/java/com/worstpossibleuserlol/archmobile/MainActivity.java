@@ -272,7 +272,7 @@ public final class MainActivity extends Activity {
         footerParams.topMargin = dp(24);
         information.addView(footer, footerParams);
 
-        scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -1));
+        scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -2));
         setContentView(scroll);
     }
 
