@@ -1158,6 +1158,11 @@ public final class MainActivity extends Activity {
         } else {
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
+        openTermux.setEnabled(!loading);
+        permissionSettings.setEnabled(!loading);
+        stopSession.setEnabled(!loading);
+        diagnostics.setEnabled(!loading);
+        runtimeCenter.setEnabled(!loading);
         retry.setVisibility(View.GONE);
     }
 
