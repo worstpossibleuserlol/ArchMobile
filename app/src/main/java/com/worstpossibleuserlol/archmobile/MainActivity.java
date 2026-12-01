@@ -172,7 +172,8 @@ public final class MainActivity extends Activity {
         brand.setText("ArchMobile");
         brand.setTextSize(32);
         brand.setTextColor(Color.WHITE);
-        brand.setTypeface(null, android.graphics.Typeface.BOLD);
+        brand.setTypeface(android.graphics.Typeface.create(
+                "sans-serif", android.graphics.Typeface.BOLD));
         brand.setGravity(Gravity.CENTER);
         information.addView(brand, new LinearLayout.LayoutParams(-1, -2));
 
@@ -223,7 +224,8 @@ public final class MainActivity extends Activity {
         headline.setText("Checking Android and Termux…");
         headline.setTextSize(17);
         headline.setTextColor(Color.rgb(128, 203, 196));
-        headline.setTypeface(null, android.graphics.Typeface.BOLD);
+        headline.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
         headline.setGravity(Gravity.CENTER);
         information.addView(headline, new LinearLayout.LayoutParams(-1, -2));
 
@@ -294,8 +296,22 @@ public final class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(38, 73, 82)));
+        button.setTextSize(14);
+        button.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        button.setLetterSpacing(0.01f);
+        button.setMinHeight(dp(50));
+        button.setPadding(dp(18), dp(12), dp(18), dp(12));
+        button.setTextColor(Color.rgb(238, 246, 250));
+
+        android.graphics.drawable.GradientDrawable surface =
+                new android.graphics.drawable.GradientDrawable();
+        surface.setColor(Color.rgb(27, 48, 62));
+        surface.setCornerRadius(dp(14));
+        surface.setStroke(dp(1), Color.rgb(48, 91, 115));
+        button.setBackground(surface);
+        button.setBackgroundTintList(null);
+        button.setElevation(dp(2));
         return button;
     }
 
