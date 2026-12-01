@@ -15,9 +15,9 @@ cat > "$tmp/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 echo "$*" >> "$MOCK_CALLS"
-case "\${1:-}" in
+case "${1:-}" in
   --version) echo "PRoot-Distro mock 1.0" ;;
-  list) [[ "\${2:-}" == "--quiet" ]] ;;
+  list) [[ "${2:-}" == "--quiet" ]] ;;
   ps) echo "PID NAME" ;;
   login)
     echo "diagnostics unexpectedly tried to enter or mutate a guest" >&2
