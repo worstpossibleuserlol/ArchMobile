@@ -153,4 +153,19 @@ if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/no-sources.log" 2>&1; then
 fi
 grep -q 'No project folders are configured' "$tmp/no-sources.log"
 
+# Broken configuration symlinks must be rejected before any redirection can create their targets.
+for managed_file in sources.list excludes.txt; do
+  symlink_home="$tmp/symlink-$managed_file"
+  symlink_config="$symlink_home/.config/archmobile/project-vault"
+  outside_target="$tmp/outside-$managed_file"
+  mkdir -p "$symlink_config"
+  ln -s "$outside_target" "$symlink_config/$managed_file"
+  if HOME="$symlink_home" ARCHMOBILE_ACTION=status bash "$script" > "$tmp/symlink-$managed_file.log" 2>&1; then
+    echo "Project Vault unexpectedly accepted a broken symlink for $managed_file" >&2
+    exit 1
+  fi
+  [[ ! -e "$outside_target" ]]
+  grep -q "must not be a symlink: $symlink_config/$managed_file" "$tmp/symlink-$managed_file.log"
+done
+
 echo "ArchMobile Project Vault tests passed."
