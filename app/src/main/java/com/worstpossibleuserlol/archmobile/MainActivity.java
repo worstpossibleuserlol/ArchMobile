@@ -558,18 +558,26 @@ public final class MainActivity extends Activity {
         return expectedSha256.equals(toHex(digest.digest()));
     }
 
+    private String rootfsDownloadSelection() {
+        return MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                + MediaStore.MediaColumns.RELATIVE_PATH + "=?";
+    }
+
+    private String[] rootfsDownloadSelectionArgs(String displayName) {
+        return new String[]{displayName, ROOTFS_RELATIVE_PATH};
+    }
+
     private Uri findDownload(String displayName) {
         if (Build.VERSION.SDK_INT < 29) return null;
-        String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
-                + MediaStore.MediaColumns.RELATIVE_PATH + "=?";
         try (Cursor cursor = getContentResolver().query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 new String[]{MediaStore.MediaColumns._ID},
-                selection, new String[]{displayName, ROOTFS_RELATIVE_PATH}, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                long id = cursor.getLong(0);
-                return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
-            }
+                rootfsDownloadSelection(), rootfsDownloadSelectionArgs(displayName),
+                MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
+            // Ambiguous duplicate rows are never treated as a verified staged file.
+            if (cursor == null || cursor.getCount() != 1 || !cursor.moveToFirst()) return null;
+            long id = cursor.getLong(0);
+            return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
         } catch (Exception ignored) {
             // The caller will attempt a fresh staged export and report any real write error.
         }
@@ -586,10 +594,12 @@ public final class MainActivity extends Activity {
 
     private void deleteDownload(String displayName) {
         if (Build.VERSION.SDK_INT >= 29) {
-            Uri existing = findDownload(displayName);
-            if (existing != null) {
-                try { getContentResolver().delete(existing, null, null); }
-                catch (Exception ignored) { }
+            try {
+                getContentResolver().delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        rootfsDownloadSelection(), rootfsDownloadSelectionArgs(displayName));
+            } catch (Exception error) {
+                throw new IllegalStateException(
+                        "Could not remove old " + displayName + " entries from Downloads.", error);
             }
             return;
         }
