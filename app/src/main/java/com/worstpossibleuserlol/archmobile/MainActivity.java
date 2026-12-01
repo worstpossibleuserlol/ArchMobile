@@ -884,7 +884,7 @@ public final class MainActivity extends Activity {
                 + "\nStatus: " + state
                 + (entry.version.isEmpty() ? "" : "\nVersion: " + entry.version)
                 + "\n\n" + entry.description
-                + "\\n\\nPackages are checked against the guest's configured ARM64 repositories. "
+                + "\n\nPackages are checked against the guest's configured ARM64 repositories. "
                 + "Graphical applications require a working desktop display; install XFCE + Termux:X11 from Desktop & sharing first. "
                 + "Some applications may still be incompatible with Android/PRoot.";
         AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(entry.name)
