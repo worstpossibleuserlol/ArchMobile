@@ -1195,7 +1195,7 @@ public final class MainActivity extends Activity {
         runtimeCenter.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
         stopSession.setVisibility(View.GONE);
         permissionSettings.setVisibility(
-                checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED
+                !termuxAvailable || checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED
                         ? View.GONE : View.VISIBLE);
     }
 
