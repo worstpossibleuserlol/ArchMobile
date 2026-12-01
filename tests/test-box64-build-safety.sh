@@ -22,6 +22,7 @@ if [[ "${1:-}" == "-C" ]]; then
   shift 2
   case "${1:-}" in
     status)
+      echo "status $*" >> "$MOCK_GIT_LOG"
       if [[ "${MOCK_GIT_STATUS:-clean}" == "untracked" ]]; then
         printf '?? local-notes.txt\n'
       fi
@@ -80,7 +81,42 @@ if HOME="$home_untracked" MOCK_GIT_STATUS=untracked bash "$script" > "$tmp/untra
   exit 1
 fi
 grep -q 'local or untracked files' "$tmp/untracked.log"
-[[ ! -s "$MOCK_GIT_LOG" ]]
+! grep -q '^fetch
+
+# A clean checkout proceeds to the pinned fetch (the mock then stops before compilation).
+home_clean="$tmp/home-clean"
+mkdir -p "$home_clean/src/box64/.git" "$home_clean/src/box64/build"
+printf 'generated\n' > "$home_clean/src/box64/build/CMakeCache.txt"
+: > "$MOCK_GIT_LOG"
+if HOME="$home_clean" MOCK_GIT_STATUS=clean bash "$script" > "$tmp/clean.log" 2>&1; then
+  echo "Box64 builder test expected the mock fetch to stop the build" >&2
+  exit 1
+fi
+grep -q '^fetch
+
+echo "ArchMobile Box64 source-path and untracked-file safety tests passed."
+ "$MOCK_GIT_LOG"
+[[ -s "$home_untracked/src/box64/local-notes.txt" ]]
+
+# A clean checkout proceeds to the pinned fetch (the mock then stops before compilation).
+home_clean="$tmp/home-clean"
+mkdir -p "$home_clean/src/box64/.git"
+: > "$MOCK_GIT_LOG"
+if HOME="$home_clean" MOCK_GIT_STATUS=clean bash "$script" > "$tmp/clean.log" 2>&1; then
+  echo "Box64 builder test expected the mock fetch to stop the build" >&2
+  exit 1
+fi
+grep -q '^fetch$' "$MOCK_GIT_LOG"
+grep -q 'Checking out the pinned upstream source revision' "$tmp/clean.log"
+
+echo "ArchMobile Box64 source-path and untracked-file safety tests passed."
+ "$MOCK_GIT_LOG"
+grep -Fq 'status --porcelain --untracked-files=all -- . :(exclude)build :(exclude)build/**' "$MOCK_GIT_LOG"
+grep -q 'BUILD_DIR="${BUILD_PARENT}/box64-build"' "$script"
+grep -q 'Checking out the pinned upstream source revision' "$tmp/clean.log"
+
+echo "ArchMobile Box64 source-path and untracked-file safety tests passed."
+ "$MOCK_GIT_LOG"
 [[ -s "$home_untracked/src/box64/local-notes.txt" ]]
 
 # A clean checkout proceeds to the pinned fetch (the mock then stops before compilation).
