@@ -58,16 +58,16 @@ chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:/usr/bin:/bin"
 
 # Seed prior settings, including values that do not match ArchMobile's profile.
-printf 'Super' > "$MOCK_XFCONF_STATE/xfwm4__general__easy_click"
-printf 'Sans 10' > "$MOCK_XFCONF_STATE/xsettings__Gtk__FontName"
-printf '36' > "$MOCK_XFCONF_STATE/xfce4-panel__panels__panel-1__size"
+printf 'Super' > "$MOCK_XFCONF_STATE/xfwm4__general_easy_click"
+printf 'Sans 10' > "$MOCK_XFCONF_STATE/xsettings__Gtk_FontName"
+printf '36' > "$MOCK_XFCONF_STATE/xfce4-panel__panels_panel-1_size"
 printf 'User owns this shortcut\n' > "$HOME/Desktop/ArchMobile Terminal.desktop"
 
 ARCHMOBILE_ACTION=apply bash "$script" > "$tmp/apply.log"
 grep -q 'Mobile workspace profile applied' "$tmp/apply.log"
-grep -Fqx 'Alt' "$MOCK_XFCONF_STATE/xfwm4__general__easy_click"
-grep -Fqx 'Sans 12' "$MOCK_XFCONF_STATE/xsettings__Gtk__FontName"
-grep -Fqx '48' "$MOCK_XFCONF_STATE/xfce4-panel__panels__panel-1__size"
+grep -Fqx 'Alt' "$MOCK_XFCONF_STATE/xfwm4__general_easy_click"
+grep -Fqx 'Sans 12' "$MOCK_XFCONF_STATE/xsettings__Gtk_FontName"
+grep -Fqx '48' "$MOCK_XFCONF_STATE/xfce4-panel__panels_panel-1_size"
 grep -Fq 'User owns this shortcut' "$HOME/Desktop/ArchMobile Terminal.desktop"
 grep -Fq '# Managed by ArchMobile Mobile Workspace' "$HOME/Desktop/ArchMobile Files.desktop"
 
@@ -84,10 +84,10 @@ ARCHMOBILE_ACTION=status bash "$script" > "$tmp/status.log"
 grep -Fq 'Profile: applied' "$tmp/status.log"
 
 ARCHMOBILE_ACTION=reset bash "$script" > "$tmp/reset.log"
-grep -Fqx 'Super' "$MOCK_XFCONF_STATE/xfwm4__general__easy_click"
-grep -Fqx 'Sans 10' "$MOCK_XFCONF_STATE/xsettings__Gtk__FontName"
-grep -Fqx '36' "$MOCK_XFCONF_STATE/xfce4-panel__panels__panel-1__size"
-[[ ! -e "$MOCK_XFCONF_STATE/xfwm4__general__snap_to_border" ]]
+grep -Fqx 'Super' "$MOCK_XFCONF_STATE/xfwm4__general_easy_click"
+grep -Fqx 'Sans 10' "$MOCK_XFCONF_STATE/xsettings__Gtk_FontName"
+grep -Fqx '36' "$MOCK_XFCONF_STATE/xfce4-panel__panels_panel-1_size"
+[[ ! -e "$MOCK_XFCONF_STATE/xfwm4__general_snap_to_border" ]]
 [[ ! -e "$HOME/Desktop/ArchMobile Files.desktop" ]]
 grep -Fq 'User owns this shortcut' "$HOME/Desktop/ArchMobile Terminal.desktop"
 [[ ! -e "$backup" ]]
