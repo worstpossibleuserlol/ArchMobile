@@ -60,7 +60,7 @@ case "$1" in
     echo restore >> "$MOCK_RESTIC_LOG"
     ;;
   check) echo check >> "$MOCK_RESTIC_LOG" ;;
-  forget) echo "forget $*" >> "$MOCK_RESTIC_LOG" ;;
+  forget) echo "$*" >> "$MOCK_RESTIC_LOG" ;;
   *) echo "unexpected restic action: $*" >&2; exit 9 ;;
 esac
 RESTIC
