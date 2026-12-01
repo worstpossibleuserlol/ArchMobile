@@ -142,7 +142,7 @@ ARCHMOBILE_ACTION=auto-on bash "$script" > "$tmp/auto-on.log"
 [[ -x "$HOME/.local/bin/archmobile-project-vault-scheduler" ]]
 grep -q 'Automatic snapshots are enabled every 30 minutes' "$tmp/auto-on.log"
 grep -q 'starts with the next ArchMobile terminal or desktop session' "$tmp/auto-on.log"
-grep -q 'new-session -d -s archmobile-project-vault-scheduler' "$HOME/.local/bin/archmobile-project-vault-scheduler"
+grep -q 'RESTORE_INTERVAL=1800' "$HOME/.local/bin/archmobile-project-vault-scheduler"
 ARCHMOBILE_ACTION=auto-off bash "$script" > "$tmp/auto-off.log"
 flock -n "$HOME/.config/archmobile/project-vault/backup.lock" -c true
 [[ ! -e "$HOME/.config/archmobile/project-vault/auto-enabled" ]]
