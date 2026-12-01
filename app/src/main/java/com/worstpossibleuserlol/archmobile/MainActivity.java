@@ -539,7 +539,7 @@ public final class MainActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(TERMUX, 0);
             String version = info.versionName == null ? "" : info.versionName;
             Matcher matcher = Pattern.compile("^(\\d+)\\.(\\d+)").matcher(version);
-            if (!matcher.find()) return true;
+            if (!matcher.find()) return false;
             int major = Integer.parseInt(matcher.group(1));
             int minor = Integer.parseInt(matcher.group(2));
             return major > 0 || minor >= 109;
@@ -618,6 +618,11 @@ public final class MainActivity extends Activity {
 
     private void dispatchScript(String asset, String task, boolean background, boolean guest,
                                 String action, String storeValue) {
+        if (!installed(TERMUX)) {
+            showFailure("Termux is required",
+                    "Install and open the official Termux app before running ArchMobile commands.");
+            return;
+        }
         if (checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
             pendingScriptAsset = asset;
             pendingTask = task;
@@ -1178,8 +1183,9 @@ public final class MainActivity extends Activity {
         detail.setText(description);
         retry.setVisibility(View.VISIBLE);
         openTermux.setVisibility(View.VISIBLE);
-        diagnostics.setVisibility(View.VISIBLE);
-        runtimeCenter.setVisibility(View.VISIBLE);
+        boolean termuxAvailable = installed(TERMUX);
+        diagnostics.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
+        runtimeCenter.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
         stopSession.setVisibility(View.GONE);
         permissionSettings.setVisibility(
                 checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED
