@@ -17,12 +17,32 @@ readonly LAUNCHER="$HOME_DIR/.local/bin/archmobile-workspace-launch"
 readonly SOURCE_LINE="source-file -q ~/.config/archmobile/workspace-checkpoints.conf"
 
 umask 077
-mkdir -p "$CONFIG_DIR" "$PLUGIN_BASE" "$SOCKET_DIR"
-chmod 700 "$PLUGIN_BASE" "$SOCKET_DIR" 2>/dev/null || true
-export TMUX_TMPDIR="$SOCKET_DIR"
 
 log() { printf '[ArchMobile Workspace] %s\n' "$*"; }
 fail() { log "ERROR: $*"; exit 1; }
+
+secure_paths() {
+  local home_real managed_path resolved_path
+  home_real="$(realpath -e -- "$HOME_DIR")" || fail "Could not resolve the Arch Linux home directory."
+  for managed_path in "$CONFIG_DIR" "$PLUGIN_BASE" "$SOCKET_DIR" "$STATE_DIR" \
+      "$HOME_DIR/.local/bin"; do
+    resolved_path="$(realpath -m -- "$managed_path")" || fail "Could not resolve managed workspace path: $managed_path"
+    case "$resolved_path" in
+      "$home_real"/*) ;;
+      *) fail "Workspace-managed paths must resolve inside the Arch Linux home directory: $managed_path" ;;
+    esac
+  done
+  for managed_path in "$CONFIG_DIR" "$CONFIG_FILE" "$PLUGIN_BASE" "$SOCKET_DIR" \
+      "$STATE_DIR" "$TMUX_CONFIG" "$LAUNCHER"; do
+    [[ ! -L "$managed_path" ]] || fail "Refusing to use a symlinked workspace-managed path: $managed_path"
+  done
+}
+
+# Validate every managed path before mkdir, chmod, cloning, or redirection can follow it.
+secure_paths
+mkdir -p "$CONFIG_DIR" "$PLUGIN_BASE" "$SOCKET_DIR"
+chmod 700 "$PLUGIN_BASE" "$SOCKET_DIR" 2>/dev/null || true
+export TMUX_TMPDIR="$SOCKET_DIR"
 
 require_guest() {
   [[ "$(uname -m)" == "aarch64" ]] || fail "Workspace Checkpoints must be installed inside the Arch Linux ARM64 guest."
@@ -38,6 +58,7 @@ secure_state() {
 
 clone_pinned() {
   local label="$1" url="$2" commit="$3" destination="$4" staging actual_url actual_commit
+  [[ ! -L "$destination" ]] || fail "The $label plugin path is a symlink; refusing to source code through it: $destination"
   if [[ -d "$destination" ]]; then
     actual_url="$(git -C "$destination" remote get-url origin 2>/dev/null || true)"
     actual_commit="$(git -C "$destination" rev-parse HEAD 2>/dev/null || true)"
@@ -47,7 +68,7 @@ clone_pinned() {
     return 0
   fi
   staging="$PLUGIN_BASE/.clone-$label-$BASHPID"
-  [[ ! -e "$staging" ]] || fail "Temporary plugin path already exists: $staging"
+  [[ ! -e "$staging" && ! -L "$staging" ]] || fail "Temporary plugin path already exists or is a symlink: $staging"
   if ! git clone --quiet --no-tags "$url" "$staging"; then
     rm -rf -- "$staging"
     fail "Could not clone $label from $url. Check the Arch guest's network connection."
@@ -92,15 +113,18 @@ EOF
 }
 
 ensure_tmux_config() {
-  local temp
+  local temp backup
   [[ ! -L "$TMUX_CONFIG" ]] || fail "$TMUX_CONFIG is a symlink; refusing to modify it automatically."
   touch "$TMUX_CONFIG"
   if grep -Fqx "$SOURCE_LINE" "$TMUX_CONFIG"; then
     log "Existing tmux config already loads ArchMobile Workspace Checkpoints."
     return 0
   fi
-  backup="$TMUX_CONFIG.archmobile-backup-$(date +%Y%m%d-%H%M%S)"
-  cp -p "$TMUX_CONFIG" "$backup"
+  backup="$(mktemp "$HOME_DIR/.tmux.conf.archmobile-backup.XXXXXX")"
+  if ! cp -p "$TMUX_CONFIG" "$backup"; then
+    rm -f -- "$backup"
+    fail "Could not create a safe backup of the existing tmux configuration."
+  fi
   chmod 600 "$backup"
   temp="$(mktemp "$HOME_DIR/.tmux.conf.archmobile.XXXXXX")"
   cat "$TMUX_CONFIG" > "$temp"
@@ -156,7 +180,7 @@ LAUNCH
 
 install_workspace() {
   require_guest
-  pacman -S --needed --noconfirm tmux git
+  pacman -S --needed tmux git
   command -v tmux >/dev/null 2>&1 || fail "tmux did not become available after package installation."
   command -v git >/dev/null 2>&1 || fail "git did not become available after package installation."
   clone_pinned "tmux-resurrect" "https://github.com/tmux-plugins/tmux-resurrect.git" "$RESURRECT_COMMIT" "$RESURRECT_DIR"

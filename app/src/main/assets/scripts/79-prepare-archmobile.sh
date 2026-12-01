@@ -11,7 +11,11 @@ mkdir -p "$STATE_DIR" "$LOG_DIR"
 umask 077
 rotate_log() {
   local size
-  size="$(wc -c < "$LOG_FILE" 2>/dev/null || printf '0')"
+  if [[ -f "$LOG_FILE" ]]; then
+    size="$(wc -c < "$LOG_FILE")"
+  else
+    size=0
+  fi
   if [[ "$size" =~ ^[0-9]+$ ]] && (( size > 1048576 )); then
     mv -f "$LOG_FILE.2" "$LOG_FILE.3" 2>/dev/null || true
     mv -f "$LOG_FILE.1" "$LOG_FILE.2" 2>/dev/null || true
@@ -71,9 +75,17 @@ container_present=0
 if proot-distro list --quiet | grep -Fxq "$CONTAINER_NAME"; then container_present=1; fi
 if [[ "$container_present" -eq 0 ]]; then
   notify checking-storage "Checking the bundled Arch Linux ARM64 archive."
-  if [[ ! -d "$HOME/storage/shared" ]]; then fail "Termux shared storage is not configured. Open Termux, run termux-setup-storage, grant access, then retry ArchMobile."; fi
+  if [[ ! -d "$HOME/storage/shared" ]] || ! ls -A "$HOME/storage/shared" >/dev/null 2>&1; then
+    notify storage-required "Termux needs Android shared-storage access before it can import Linux. Open Permissions & setup and run termux-setup-storage for Termux."
+    exit 26
+  fi
+  if [[ ! -e "$ROOTFS_ARCHIVE" || ! -e "$ROOTFS_CHECKSUM" ]]; then
+    notify rootfs-required "The Arch Linux filesystem is not installed. ArchMobile will download the official ARM64 filesystem and verify its signature."
+    exit 25
+  fi
   if [[ ! -r "$ROOTFS_ARCHIVE" || ! -r "$ROOTFS_CHECKSUM" ]]; then
-    fail "The bundled Arch Linux image is missing from Downloads/ArchMobile. Reopen ArchMobile and retry the bundled image export."
+    notify storage-required "Termux can see shared storage but cannot read the staged Linux archive. Review Termux's Android storage permission and run termux-setup-storage again."
+    exit 26
   fi
   notify verifying "Verifying the bundled Arch Linux ARM64 archive."
   if ! (cd "$ROOTFS_DIR" && sha256sum -c "$(basename "$ROOTFS_CHECKSUM")") 2>&1 | tee -a "$LOG_FILE"; then

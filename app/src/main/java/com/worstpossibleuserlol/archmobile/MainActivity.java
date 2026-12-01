@@ -47,7 +47,9 @@ public final class MainActivity extends Activity {
     static final String STATUS_ACTION = APP + ".RUNTIME_STATUS";
     static final String RESULT_ACTION = APP + ".RUNTIME_RESULT";
     static final String PREFS = "archmobile_runtime";
-    static final String TOKEN_KEY = "runtime_token";
+    private static final String PENDING_TOKEN_PREFIX = "pending_runtime_token_";
+    private static final long PENDING_TOKEN_TTL_MS = 7L * 24L * 60L * 60L * 1000L;
+    private static final Object PENDING_TOKEN_LOCK = new Object();
     private static final String TERMUX = "com.termux";
     private static final String TERMUX_SERVICE = "com.termux.app.RunCommandService";
     private static final String TERMUX_BASH = "/data/data/com.termux/files/usr/bin/bash";
@@ -56,10 +58,6 @@ public final class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 4102;
     private static final int ROOTFS_STORAGE_PERMISSION_REQUEST = 4103;
     private static final String ROOTFS_ARCHIVE = "ArchLinuxARM-aarch64-latest.tar.gz";
-    private static final String ROOTFS_ASSET = "ArchLinuxARM-aarch64-latest.rootfs";
-    private static final String ROOTFS_SIDECAR = ROOTFS_ARCHIVE + ".sha256";
-    private static final String ROOTFS_RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/ArchMobile/";
-    private static final String ROOTFS_EXPORT_KEY = "bundled_rootfs_sha256";
     private static final String ROOTFS_IMPORTED_KEY = "bundled_rootfs_imported";
 
     private static final String PATH = "com.termux.RUN_COMMAND_PATH";
@@ -78,21 +76,61 @@ public final class MainActivity extends Activity {
     private Button openTermux;
     private Button stopSession;
     private Button diagnostics;
+    private Button lastDiagnostics;
     private Button runtimeCenter;
-    private String token;
     private boolean sessionRequested;
+    private boolean isLoading;
+    private volatile boolean rootfsWorkCancelled;
+    private Button permissionSettings;
+    private String pendingScriptAsset;
+    private String pendingTask;
+    private String pendingAction;
+    private String pendingStoreValue;
+    private boolean pendingBackground;
+    private boolean pendingGuest;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         current = new WeakReference<>(this);
         getWindow().setStatusBarColor(Color.rgb(16, 24, 32));
         getWindow().setNavigationBarColor(Color.rgb(16, 24, 32));
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         makeLoadingScreen();
         beginLaunch();
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (headline == null || detail == null || spinner == null) return;
+        spinner.cancelAnimation();
+        String savedHeadline = headline.getText().toString();
+        String savedDetail = detail.getText().toString();
+        int savedHeadlineColor = headline.getCurrentTextColor();
+        boolean loadingState = isLoading;
+        int spinnerVisibility = spinner.getVisibility();
+        int retryVisibility = retry.getVisibility();
+        int termuxVisibility = openTermux.getVisibility();
+        int stopVisibility = stopSession.getVisibility();
+        int diagnosticsVisibility = diagnostics.getVisibility();
+        int lastDiagnosticsVisibility = lastDiagnostics.getVisibility();
+        int runtimeVisibility = runtimeCenter.getVisibility();
+        int permissionVisibility = permissionSettings.getVisibility();
+        makeLoadingScreen();
+        headline.setText(savedHeadline);
+        detail.setText(savedDetail);
+        headline.setTextColor(savedHeadlineColor);
+        setLoading(loadingState);
+        spinner.setVisibility(spinnerVisibility);
+        retry.setVisibility(retryVisibility);
+        openTermux.setVisibility(termuxVisibility);
+        stopSession.setVisibility(stopVisibility);
+        diagnostics.setVisibility(diagnosticsVisibility);
+        lastDiagnostics.setVisibility(lastDiagnosticsVisibility);
+        runtimeCenter.setVisibility(runtimeVisibility);
+        permissionSettings.setVisibility(permissionVisibility);
+    }
+
     @Override protected void onDestroy() {
+        rootfsWorkCancelled = true;
         if (current.get() == this) current.clear();
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (spinner != null) spinner.cancelAnimation();
@@ -100,125 +138,286 @@ public final class MainActivity extends Activity {
     }
 
     private void makeLoadingScreen() {
+        boolean landscape = getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setBackgroundColor(Color.rgb(18, 28, 40));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(dp(26), dp(30), dp(26), dp(30));
-        root.setBackgroundColor(Color.rgb(16, 24, 32));
+        root.setPadding(dp(14), dp(10), dp(14), dp(12));
+        root.setBackgroundColor(Color.rgb(18, 28, 40));
+        scroll.addView(root, new android.widget.ScrollView.LayoutParams(-1, -2));
 
+        // Desktop top panel: persistent system identity and runtime state.
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(14), dp(10), dp(14), dp(10));
+        top.setBackground(panelBackground(Color.rgb(28, 43, 58), Color.rgb(54, 76, 94), 18));
         TextView brand = new TextView(this);
-        brand.setText("ArchMobile");
-        brand.setTextSize(32);
-        brand.setTextColor(Color.WHITE);
-        brand.setTypeface(null, android.graphics.Typeface.BOLD);
-        brand.setGravity(Gravity.CENTER);
-        root.addView(brand, new LinearLayout.LayoutParams(-1, -2));
+        brand.setText("  ◈  ArchMobile");
+        brand.setTextSize(19);
+        brand.setTextColor(Color.rgb(246, 249, 252));
+        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView system = new TextView(this);
+        system.setText("ARCH LINUX  ·  ARM64");
+        system.setTextSize(10);
+        system.setTextColor(Color.rgb(160, 206, 221));
+        system.setLetterSpacing(0.06f);
+        top.addView(system);
+        root.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Arch Linux ARM64 on Android");
-        subtitle.setTextSize(14);
-        subtitle.setTextColor(Color.rgb(176, 190, 197));
-        subtitle.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(8);
-        root.addView(subtitle, subtitleParams);
+        LinearLayout desktop = new LinearLayout(this);
+        desktop.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams desktopParams = new LinearLayout.LayoutParams(-1, -2);
+        desktopParams.topMargin = dp(12);
+        root.addView(desktop, desktopParams);
 
-        // Apache-2.0 Lottie spinner adapted from MohamedAbulgasem/LoadingOverlay.
-        // Keep the native progress indicator visible until the animation has parsed.
+        LinearLayout workspace = new LinearLayout(this);
+        workspace.setOrientation(LinearLayout.VERTICAL);
+        workspace.setPadding(dp(16), dp(18), dp(16), dp(16));
+        workspace.setBackground(panelBackground(Color.rgb(35, 58, 76), Color.rgb(75, 112, 132), 24));
+        LinearLayout.LayoutParams workspaceParams = new LinearLayout.LayoutParams(
+                0, -2, landscape ? 1.65f : 1f);
+        desktop.addView(workspace, workspaceParams);
+
+        TextView welcome = new TextView(this);
+        welcome.setText("Your Linux desktop");
+        welcome.setTextSize(25);
+        welcome.setTextColor(Color.WHITE);
+        welcome.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        workspace.addView(welcome);
+
+        TextView intro = new TextView(this);
+        intro.setText("A familiar Arch Linux workspace, built for touch. Open your tools, manage files, and keep your Linux system in one place.");
+        intro.setTextSize(13);
+        intro.setTextColor(Color.rgb(206, 221, 230));
+        intro.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
+        introParams.topMargin = dp(7);
+        workspace.addView(intro, introParams);
+
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.HORIZONTAL);
+        statusCard.setGravity(Gravity.CENTER_VERTICAL);
+        statusCard.setPadding(dp(13), dp(13), dp(13), dp(13));
+        statusCard.setBackground(panelBackground(Color.rgb(22, 39, 54), Color.rgb(75, 108, 126), 17));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(17);
+        workspace.addView(statusCard, statusParams);
+
         FrameLayout spinnerFrame = new FrameLayout(this);
-        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(72), dp(72));
-        spinParams.gravity = Gravity.CENTER_HORIZONTAL;
-        spinParams.topMargin = dp(32);
-        spinParams.bottomMargin = dp(24);
-        ProgressBar fallbackSpinner = new ProgressBar(this);
-        fallbackSpinner.setIndeterminate(true);
-        FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
-                dp(48), dp(48), Gravity.CENTER);
-        spinnerFrame.addView(fallbackSpinner, fallbackParams);
+        LinearLayout.LayoutParams spinnerParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        spinnerParams.rightMargin = dp(12);
+        ProgressBar fallback = new ProgressBar(this);
+        fallback.setIndeterminate(true);
+        fallback.setVisibility(isLoading ? View.VISIBLE : View.GONE);
+        spinnerFrame.addView(fallback, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         spinner = new LottieAnimationView(this);
         spinner.setVisibility(View.GONE);
         spinner.setRepeatCount(LottieDrawable.INFINITE);
         spinner.setFailureListener(error -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             spinner.setVisibility(View.GONE);
-            fallbackSpinner.setVisibility(View.VISIBLE);
+            fallback.setVisibility(isLoading ? View.VISIBLE : View.GONE);
         }));
         spinner.addLottieOnCompositionLoadedListener(composition -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
-            fallbackSpinner.setVisibility(View.GONE);
-            spinner.setVisibility(View.VISIBLE);
-            spinner.playAnimation();
+            fallback.setVisibility(View.GONE);
+            if (isLoading) {
+                spinner.setVisibility(View.VISIBLE);
+                spinner.playAnimation();
+            } else {
+                spinner.setVisibility(View.GONE);
+            }
         }));
         spinner.setAnimation(R.raw.archmobile_loading);
-        spinnerFrame.addView(spinner,
-                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        root.addView(spinnerFrame, spinParams);
+        spinnerFrame.addView(spinner, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        statusCard.addView(spinnerFrame, spinnerParams);
 
+        LinearLayout statusText = new LinearLayout(this);
+        statusText.setOrientation(LinearLayout.VERTICAL);
         headline = new TextView(this);
-        headline.setText("Checking Android and Termux…");
-        headline.setTextSize(17);
-        headline.setTextColor(Color.rgb(128, 203, 196));
-        headline.setTypeface(null, android.graphics.Typeface.BOLD);
-        headline.setGravity(Gravity.CENTER);
-        root.addView(headline, new LinearLayout.LayoutParams(-1, -2));
-
+        headline.setText("Checking your Linux workspace…");
+        headline.setTextSize(16);
+        headline.setTextColor(Color.rgb(143, 224, 204));
+        headline.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        statusText.addView(headline);
         detail = new TextView(this);
-        detail.setText("Preparing your bundled Arch Linux ARM64 system. The first launch imports the filesystem included in this APK.");
-        detail.setTextSize(13);
-        detail.setTextColor(Color.rgb(176, 190, 197));
-        detail.setGravity(Gravity.CENTER);
+        detail.setText("ArchMobile will check Termux, then download and verify Arch Linux ARM64 when it is not installed.");
+        detail.setTextSize(12);
+        detail.setTextColor(Color.rgb(187, 204, 216));
+        detail.setLineSpacing(dp(3), 1f);
         LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(12);
-        root.addView(detail, detailParams);
+        detailParams.topMargin = dp(5);
+        statusText.addView(detail, detailParams);
+        statusCard.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        retry = makeButton("Retry launch");
+        TextView desktopLabel = new TextView(this);
+        desktopLabel.setText("WORKSPACE");
+        desktopLabel.setTextSize(10);
+        desktopLabel.setTextColor(Color.rgb(177, 210, 223));
+        desktopLabel.setLetterSpacing(0.12f);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
+        labelParams.topMargin = dp(20);
+        labelParams.bottomMargin = dp(8);
+        workspace.addView(desktopLabel, labelParams);
+
+        LinearLayout shortcuts = new LinearLayout(this);
+        shortcuts.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        workspace.addView(shortcuts, new LinearLayout.LayoutParams(-1, -2));
+        Button terminal = makeButton("Terminal   ›");
+        terminal.setOnClickListener(v -> openTermux());
+        shortcuts.addView(terminal, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button apps = makeButton("App Store   ›");
+        apps.setOnClickListener(v -> showArchAppStoreMenu());
+        LinearLayout.LayoutParams appsParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        if (landscape) appsParams.leftMargin = dp(8); else appsParams.topMargin = dp(7);
+        shortcuts.addView(apps, appsParams);
+        Button files = makeButton("Files & desktop   ›");
+        files.setOnClickListener(v -> showDesktopMenu());
+        LinearLayout.LayoutParams filesParams = new LinearLayout.LayoutParams(-1, dp(48));
+        filesParams.topMargin = dp(7);
+        workspace.addView(files, filesParams);
+
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.VERTICAL);
+        tools.setPadding(dp(12), dp(14), dp(12), dp(12));
+        tools.setBackground(panelBackground(Color.rgb(26, 40, 54), Color.rgb(54, 76, 94), 22));
+        LinearLayout.LayoutParams toolsParams = new LinearLayout.LayoutParams(
+                landscape ? 0 : -1, -2, landscape ? 0.95f : 0f);
+        if (landscape) toolsParams.leftMargin = dp(10); else toolsParams.topMargin = dp(10);
+        desktop.addView(tools, toolsParams);
+
+        TextView toolsTitle = new TextView(this);
+        toolsTitle.setText("System menu");
+        toolsTitle.setTextSize(17);
+        toolsTitle.setTextColor(Color.WHITE);
+        toolsTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tools.addView(toolsTitle);
+        TextView toolsHint = new TextView(this);
+        toolsHint.setText("Everything you need to manage your Arch installation.");
+        toolsHint.setTextSize(11);
+        toolsHint.setTextColor(Color.rgb(157, 180, 197));
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+        hintParams.topMargin = dp(4);
+        tools.addView(toolsHint, hintParams);
+
+        retry = makeButton("Download / repair Linux", true);
         retry.setVisibility(View.GONE);
-        retry.setOnClickListener(v -> beginLaunch());
-        addButton(root, retry);
+        retry.setOnClickListener(v -> {
+            if (pendingScriptAsset != null) dispatchPendingCommand();
+            else beginLaunch();
+        });
+        addButton(tools, retry);
 
-        openTermux = makeButton("Open Termux");
+        openTermux = makeButton("Open terminal");
         openTermux.setVisibility(View.GONE);
         openTermux.setOnClickListener(v -> openTermux());
-        addButton(root, openTermux);
+        addButton(tools, openTermux);
 
-        stopSession = makeButton("Stop Arch Linux session");
+        permissionSettings = makeButton("Permissions & setup");
+        permissionSettings.setVisibility(View.GONE);
+        permissionSettings.setOnClickListener(v -> showPermissionsMenu());
+        addButton(tools, permissionSettings);
+
+        stopSession = makeButton("Stop Linux session");
         stopSession.setVisibility(View.GONE);
         stopSession.setOnClickListener(v -> stopLinux());
-        addButton(root, stopSession);
+        addButton(tools, stopSession);
 
-        diagnostics = makeButton("Run runtime diagnostics");
+        diagnostics = makeButton("System health");
         diagnostics.setVisibility(View.GONE);
         diagnostics.setOnClickListener(v -> runDiagnostics());
-        addButton(root, diagnostics);
+        addButton(tools, diagnostics);
 
-        runtimeCenter = makeButton("Runtime Center");
-        runtimeCenter.setVisibility(View.GONE);
+        lastDiagnostics = makeButton("Last health report");
+        lastDiagnostics.setVisibility(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .contains("last_diagnostics") ? View.VISIBLE : View.GONE);
+        lastDiagnostics.setOnClickListener(v -> showSavedDiagnostics());
+        addButton(tools, lastDiagnostics);
+
+        runtimeCenter = makeButton("All Linux settings & tools", true);
         runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
-        addButton(root, runtimeCenter);
+        addButton(tools, runtimeCenter);
 
-        TextView footer = new TextView(this);
-        footer.setText("Android remains the host system · Termux + PRoot-Distro run Linux");
-        footer.setTextSize(11);
-        footer.setTextColor(Color.rgb(120, 144, 156));
-        footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(40);
-        root.addView(footer, footerParams);
-        setContentView(root);
+        Button startMenu = makeButton("Open ArchMobile menu");
+        startMenu.setOnClickListener(v -> showRuntimeCenter());
+        LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(-1, dp(48));
+        startParams.topMargin = dp(8);
+        tools.addView(startMenu, startParams);
+
+        TextView dockCaption = new TextView(this);
+        dockCaption.setText("ARCHMOBILE  /  MOBILE WORKSPACE");
+        dockCaption.setTextSize(9);
+        dockCaption.setTextColor(Color.rgb(135, 163, 183));
+        dockCaption.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams dockCaptionParams = new LinearLayout.LayoutParams(-1, -2);
+        dockCaptionParams.topMargin = dp(14);
+        root.addView(dockCaption, dockCaptionParams);
+
+        setContentView(scroll);
+    }
+
+    private TextView makeSectionLabel(String value) {
+        TextView label = new TextView(this);
+        label.setText(value);
+        label.setTextSize(10);
+        label.setTextColor(Color.rgb(87, 178, 216));
+        label.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        label.setLetterSpacing(0.11f);
+        return label;
+    }
+
+    private android.graphics.drawable.GradientDrawable panelBackground(
+            int fillColor, int strokeColor, int radiusDp) {
+        android.graphics.drawable.GradientDrawable surface =
+                new android.graphics.drawable.GradientDrawable();
+        surface.setColor(fillColor);
+        surface.setCornerRadius(dp(radiusDp));
+        surface.setStroke(dp(1), strokeColor);
+        return surface;
     }
 
     private void addButton(LinearLayout root, Button button) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(10);
+        params.topMargin = dp(9);
         root.addView(button, params);
     }
 
     private Button makeButton(String label) {
+        return makeButton(label, false);
+    }
+
+    private Button makeButton(String label, boolean primary) {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
-        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(38, 73, 82)));
+        button.setTextSize(14);
+        button.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        button.setLetterSpacing(0.01f);
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(52));
+        button.setPadding(dp(18), dp(12), dp(18), dp(12));
+        button.setTextColor(primary ? Color.rgb(5, 22, 34) : Color.rgb(226, 240, 249));
+
+        android.graphics.drawable.GradientDrawable surface =
+                new android.graphics.drawable.GradientDrawable();
+        surface.setColor(primary ? Color.rgb(62, 194, 240) : Color.rgb(25, 47, 64));
+        surface.setCornerRadius(dp(14));
+        surface.setStroke(dp(1), primary
+                ? Color.rgb(110, 221, 255) : Color.rgb(50, 88, 113));
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(56, 255, 255, 255)),
+                surface, null));
+        button.setElevation(primary ? dp(3) : dp(1));
         return button;
     }
 
@@ -226,8 +425,8 @@ public final class MainActivity extends Activity {
         hideActions();
         sessionRequested = false;
         setLoading(true);
-        setStatus("Checking Android and Termux…",
-                "Verifying the Termux command bridge and Arch Linux runtime.");
+        setStatus("Getting your Linux space ready…",
+                "Checking Termux and preparing the official Arch Linux ARM64 download if needed.");
         if (!installed(TERMUX)) {
             showFailure("Termux is required",
                     "Install the official Termux app, open it once, then return to ArchMobile. Termux supplies the Linux host runtime; Android is not replaced.");
@@ -238,8 +437,10 @@ public final class MainActivity extends Activity {
                     "ArchMobile needs Termux 0.109 or newer for command-result callbacks. Update Termux and retry.");
             return;
         }
-        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{RUN_PERMISSION}, PERMISSION_REQUEST);
+        if (checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            showFailure("Termux permission required",
+                    "ArchMobile needs permission to run commands in Termux. Approve the Android permission request, or tap Open ArchMobile permissions and allow “Run commands in Termux environment”, then tap Retry.");
+            requestTermuxPermission();
             return;
         }
         if (Build.VERSION.SDK_INT < 29
@@ -249,220 +450,17 @@ public final class MainActivity extends Activity {
                     ROOTFS_STORAGE_PERMISSION_REQUEST);
             return;
         }
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
-        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) {
-            setStatus("Checking installed Arch Linux…",
-                    "The bundled base system is already imported. Checking the Termux runtime.");
-            dispatchScript("79-prepare-archmobile.sh", "prepare", true);
-        } else {
-            prepareBundledRootfs();
-        }
+        setStatus("Checking your Linux installation…",
+                "ArchMobile checks the actual Termux container first. If its Linux filesystem is missing, the verified copy bundled with this app can be restored.");
+        dispatchScript("79-prepare-archmobile.sh", "prepare", true);
     }
 
-    private void prepareBundledRootfs() {
+    private void downloadArchRootfs() {
+        rootfsWorkCancelled = false;
         setLoading(true);
-        setStatus("Preparing bundled Arch Linux…",
-                "Checking the included ARM64 filesystem and staging it for Termux.");
-        new Thread(() -> {
-            try {
-                String manifest = new String(readRootfsAsset("manifest.sha256"),
-                        java.nio.charset.StandardCharsets.UTF_8).trim();
-                Matcher matcher = Pattern.compile("^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
-                        .matcher(manifest);
-                if (!matcher.matches() || !ROOTFS_ASSET.equals(matcher.group(2))) {
-                    throw new IOException("The bundled Arch Linux rootfs manifest is invalid.");
-                }
-                String expectedSha256 = matcher.group(1);
-                android.content.SharedPreferences preferences =
-                        getSharedPreferences(PREFS, MODE_PRIVATE);
-                boolean staged = expectedSha256.equals(
-                        preferences.getString(ROOTFS_EXPORT_KEY, ""))
-                        && downloadExists(ROOTFS_ARCHIVE)
-                        && downloadExists(ROOTFS_SIDECAR)
-                        && isStagedArchiveValid(expectedSha256);
-                if (!staged) {
-                    deleteDownload(ROOTFS_ARCHIVE);
-                    deleteDownload(ROOTFS_SIDECAR);
-                    try (InputStream input = getAssets().open("rootfs/" + ROOTFS_ASSET)) {
-                        String actualSha256 = writeDownload(ROOTFS_ARCHIVE,
-                                "application/gzip", input, expectedSha256);
-                        if (!expectedSha256.equals(actualSha256)) {
-                            deleteDownload(ROOTFS_ARCHIVE);
-                            throw new IOException("The bundled Arch Linux archive failed its SHA-256 check.");
-                        }
-                    }
-                    String sidecar = expectedSha256 + "  " + ROOTFS_ARCHIVE + "\n";
-                    writeDownload(ROOTFS_SIDECAR, "text/plain",
-                            new ByteArrayInputStream(sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                            null);
-                    preferences.edit().putString(ROOTFS_EXPORT_KEY, expectedSha256).commit();
-                }
-                runOnUiThread(() -> {
-                    setStatus("Importing bundled Arch Linux…",
-                            "The official ARM64 root filesystem is staged. Termux will import it locally.");
-                    dispatchScript("79-prepare-archmobile.sh", "prepare", true);
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> showFailure("Could not stage bundled Arch Linux",
-                        message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry."));
-            }
-        }, "ArchMobile-rootfs-export").start();
-    }
-
-    private boolean isStagedArchiveValid(String expectedSha256) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        if (Build.VERSION.SDK_INT >= 29) {
-            Uri uri = findDownload(ROOTFS_ARCHIVE);
-            if (uri == null) return false;
-            try (InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) return false;
-                byte[] buffer = new byte[1024 * 1024];
-                int count;
-                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
-            }
-        } else {
-            File file = new File(new File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "ArchMobile"), ROOTFS_ARCHIVE);
-            if (!file.isFile() || !file.canRead()) return false;
-            try (InputStream input = new java.io.FileInputStream(file)) {
-                byte[] buffer = new byte[1024 * 1024];
-                int count;
-                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
-            }
-        }
-        return expectedSha256.equals(toHex(digest.digest()));
-    }
-
-    private Uri findDownload(String displayName) {
-        if (Build.VERSION.SDK_INT < 29) return null;
-        String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
-                + MediaStore.MediaColumns.RELATIVE_PATH + "=?";
-        try (Cursor cursor = getContentResolver().query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                new String[]{MediaStore.MediaColumns._ID},
-                selection, new String[]{displayName, ROOTFS_RELATIVE_PATH}, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                long id = cursor.getLong(0);
-                return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
-            }
-        } catch (Exception ignored) {
-            // The caller will attempt a fresh staged export and report any real write error.
-        }
-        return null;
-    }
-
-    private boolean downloadExists(String displayName) {
-        if (Build.VERSION.SDK_INT >= 29) return findDownload(displayName) != null;
-        File file = new File(new File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "ArchMobile"), displayName);
-        return file.isFile() && file.canRead();
-    }
-
-    private void deleteDownload(String displayName) {
-        if (Build.VERSION.SDK_INT >= 29) {
-            Uri existing = findDownload(displayName);
-            if (existing != null) {
-                try { getContentResolver().delete(existing, null, null); }
-                catch (Exception ignored) { }
-            }
-            return;
-        }
-        File file = new File(new File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "ArchMobile"), displayName);
-        if (file.exists() && !file.delete()) {
-            throw new IllegalStateException("Could not replace " + displayName + " in Downloads.");
-        }
-    }
-
-    private String writeDownload(String displayName, String mimeType,
-                                 InputStream input, String expectedSha256) throws Exception {
-        if (Build.VERSION.SDK_INT < 29) {
-            File directory = new File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "ArchMobile");
-            if (!directory.isDirectory() && !directory.mkdirs()) {
-                throw new IOException("Could not create Downloads/ArchMobile.");
-            }
-            File target = new File(directory, displayName);
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            long copied = 0;
-            try (InputStream source = input;
-                 OutputStream output = new FileOutputStream(target, false)) {
-                byte[] buffer = new byte[1024 * 1024];
-                int count;
-                while ((count = source.read(buffer)) != -1) {
-                    output.write(buffer, 0, count);
-                    digest.update(buffer, 0, count);
-                    copied += count;
-                    updateRootfsProgress(copied);
-                }
-                output.flush();
-            } catch (Exception error) {
-                target.delete();
-                throw error;
-            }
-            String actual = toHex(digest.digest());
-            if (expectedSha256 != null && !expectedSha256.equals(actual)) {
-                target.delete();
-                throw new IOException("SHA-256 mismatch while staging " + displayName + ".");
-            }
-            return actual;
-        }
-
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, ROOTFS_RELATIVE_PATH);
-        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        if (uri == null) throw new IOException("Android could not create the bundled rootfs file in Downloads.");
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        long copied = 0;
-        try (InputStream source = input;
-             OutputStream output = getContentResolver().openOutputStream(uri, "w")) {
-            if (output == null) throw new IOException("Android could not open the staged rootfs file.");
-            byte[] buffer = new byte[1024 * 1024];
-            int count;
-            while ((count = source.read(buffer)) != -1) {
-                output.write(buffer, 0, count);
-                digest.update(buffer, 0, count);
-                copied += count;
-                updateRootfsProgress(copied);
-            }
-            output.flush();
-        } catch (Exception error) {
-            getContentResolver().delete(uri, null, null);
-            throw error;
-        }
-        String actual = toHex(digest.digest());
-        if (expectedSha256 != null && !expectedSha256.equals(actual)) {
-            getContentResolver().delete(uri, null, null);
-            throw new IOException("SHA-256 mismatch while staging " + displayName + ".");
-        }
-        ContentValues ready = new ContentValues();
-        ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
-        if (getContentResolver().update(uri, ready, null, null) != 1) {
-            getContentResolver().delete(uri, null, null);
-            throw new IOException("Android could not finish publishing the bundled rootfs file.");
-        }
-        return actual;
-    }
-
-    private void updateRootfsProgress(long copiedBytes) {
-        if (copiedBytes == 0 || copiedBytes % (64L * 1024 * 1024) >= 1024 * 1024) return;
-        final long megabytes = copiedBytes / (1024 * 1024);
-        runOnUiThread(() -> setStatus("Staging bundled Arch Linux…",
-                "Copied " + megabytes + " MiB to Downloads/ArchMobile."));
-    }
-
-    private static String toHex(byte[] value) {
-        StringBuilder result = new StringBuilder(value.length * 2);
-        for (byte item : value) result.append(String.format(java.util.Locale.ROOT, "%02x", item & 0xff));
-        return result.toString();
+        setStatus("Downloading Arch Linux ARM64…",
+                "ArchMobile is downloading the official generic AArch64 root filesystem, checking its Arch Linux ARM signature, then importing it into your Linux workspace.");
+        dispatchScript("104-download-arch-rootfs.sh", "rootfs-download", true);
     }
 
     private boolean supportsResultCallbacks() {
@@ -470,7 +468,7 @@ public final class MainActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(TERMUX, 0);
             String version = info.versionName == null ? "" : info.versionName;
             Matcher matcher = Pattern.compile("^(\\d+)\\.(\\d+)").matcher(version);
-            if (!matcher.find()) return true;
+            if (!matcher.find()) return false;
             int major = Integer.parseInt(matcher.group(1));
             int minor = Integer.parseInt(matcher.group(2));
             return major > 0 || minor >= 109;
@@ -492,10 +490,133 @@ public final class MainActivity extends Activity {
         }
         if (request != PERMISSION_REQUEST) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            beginLaunch();
+            if (pendingScriptAsset != null) dispatchPendingCommand();
+            else beginLaunch();
         } else {
             showFailure("Termux permission is required",
-                    "Allow “Run commands in Termux environment” in Android Settings → Apps → ArchMobile → Permissions, then tap Retry.");
+                    "Permission was not granted. Tap Open ArchMobile permissions, allow “Run commands in Termux environment”, return here, and tap Retry.");
+        }
+    }
+
+    private void requestTermuxPermission() {
+        try {
+            requestPermissions(new String[]{RUN_PERMISSION}, PERMISSION_REQUEST);
+        } catch (RuntimeException error) {
+            showFailure("Could not request Termux permission",
+                    message(error) + "\n\nOpen ArchMobile app permissions and allow “Run commands in Termux environment”.");
+        }
+    }
+
+    private void dispatchPendingCommand() {
+        if (pendingScriptAsset == null) {
+            beginLaunch();
+            return;
+        }
+        String asset = pendingScriptAsset;
+        String task = pendingTask;
+        boolean background = pendingBackground;
+        boolean guest = pendingGuest;
+        String action = pendingAction;
+        String storeValue = pendingStoreValue;
+        pendingScriptAsset = null;
+        pendingTask = null;
+        pendingBackground = false;
+        pendingGuest = false;
+        pendingAction = null;
+        pendingStoreValue = null;
+        dispatchScript(asset, task, background, guest, action, storeValue);
+    }
+
+    private void showPermissionsMenu() {
+        boolean commandAllowed = checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED;
+        String[] items = {
+                "Run Linux commands in Termux — " + (commandAllowed ? "allowed" : "needs permission"),
+                "Check Termux external-command setting",
+                "Enable Termux external commands",
+                "Set up Android shared-storage access",
+                "Allow Termux to open sessions automatically (optional)",
+                "Open Termux app settings",
+                "Open ArchMobile app settings"
+        };
+        new AlertDialog.Builder(this).setTitle("Permissions & setup")
+                .setMessage("A few setup choices let ArchMobile start Linux and, when you choose, access Android shared files. Optional permissions are not required for a terminal-only session.")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            if (checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                                Toast.makeText(this, "Termux command permission is already allowed.", Toast.LENGTH_SHORT).show();
+                            } else {
+                                requestTermuxPermission();
+                            }
+                            break;
+                        case 1:
+                            dispatchScript("103-termux-access-setup.sh",
+                                    "termux-access-check", false, false, "check");
+                            break;
+                        case 2:
+                            new AlertDialog.Builder(this).setTitle("Enable Termux external commands")
+                                    .setMessage("Termux requires allow-external-apps = true before it accepts commands from ArchMobile. This lets ArchMobile run commands inside Termux, so only enable it for an ArchMobile installation you trust.\n\nIn Termux, open ~/.termux/termux.properties, add:\n\nallow-external-apps = true\n\nSave the file, then run termux-reload-settings and return here.")
+                                    .setNegativeButton("Not now", null)
+                                    .setPositiveButton("Open Termux", (d, w) -> openTermux())
+                                    .show();
+                            break;
+                        case 3:
+                            confirmRuntimeAction("Set up Android shared storage?",
+                                    "Termux will run termux-setup-storage. Android will ask Termux for access to shared files. This is used to read the Arch Linux archive in Downloads during import; ArchMobile does not request broad file access itself.",
+                                    "Continue to Termux", () ->
+                                            dispatchScript("103-termux-access-setup.sh",
+                                                    "termux-storage-setup", false, false, "storage"));
+                            break;
+                        case 4:
+                            new AlertDialog.Builder(this).setTitle("Optional: automatic session opening")
+                                    .setMessage("Android may stop Termux from opening a terminal screen while it is in the background. Allowing Termux to display over other apps can make automatic hand-off work. You can leave this off and tap the Termux notification instead.")
+                                    .setNegativeButton("Keep it off", null)
+                                    .setPositiveButton("Open Termux setting", (d, w) -> openTermuxOverlaySettings())
+                                    .show();
+                            break;
+                        case 5:
+                            openTermuxAppSettings();
+                            break;
+                        case 6:
+                            openAppSettings();
+                            break;
+                    }
+                }).setNegativeButton("Close", null).show();
+    }
+
+    private void openTermuxAppSettings() {
+        try {
+            Intent settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", TERMUX, null));
+            startActivity(settings);
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "Could not open Termux app settings.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openTermuxOverlaySettings() {
+        try {
+            Intent settings;
+            if (Build.VERSION.SDK_INT >= 23) {
+                settings = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + TERMUX));
+            } else {
+                settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", TERMUX, null));
+            }
+            startActivity(settings);
+        } catch (RuntimeException error) {
+            openTermuxAppSettings();
+        }
+    }
+
+    private void openAppSettings() {
+        try {
+            Intent settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null));
+            startActivity(settings);
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not open ArchMobile app settings.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -509,13 +630,33 @@ public final class MainActivity extends Activity {
 
     private void dispatchScript(String asset, String task, boolean background, boolean guest,
                                 String action, String storeValue) {
+        if (!installed(TERMUX)) {
+            showFailure("Termux is required",
+                    "Install and open the official Termux app before running ArchMobile commands.");
+            return;
+        }
+        if (checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            pendingScriptAsset = asset;
+            pendingTask = task;
+            pendingBackground = background;
+            pendingGuest = guest;
+            pendingAction = action;
+            pendingStoreValue = storeValue;
+            showFailure("Termux permission required",
+                    "ArchMobile needs permission to run commands in Termux. Approve the Android permission request, or open ArchMobile app permissions and allow “Run commands in Termux environment”, then retry.");
+            requestTermuxPermission();
+            return;
+        }
+        String operationToken = null;
         try {
             if (action != null && !action.matches("[a-z0-9-]+")) throw new IOException("Invalid runtime action.");
             if (storeValue != null && !storeValue.matches("[A-Za-z0-9@._+ -]{1,80}")) {
                 throw new IOException("Invalid App Store search or package value.");
             }
             String encoded = android.util.Base64.encodeToString(readAsset(asset), android.util.Base64.NO_WRAP);
-            String command = "ARCHMOBILE_STATUS_TOKEN='" + token + "'; export ARCHMOBILE_STATUS_TOKEN; ";
+            operationToken = UUID.randomUUID().toString().replace("-", "");
+            registerPendingToken(this, operationToken);
+            String command = "ARCHMOBILE_STATUS_TOKEN='" + operationToken + "'; export ARCHMOBILE_STATUS_TOKEN; ";
             if (action != null) command += "ARCHMOBILE_ACTION='" + action + "'; export ARCHMOBILE_ACTION; ";
             if (storeValue != null) command += "ARCHMOBILE_STORE_VALUE='" + storeValue + "'; export ARCHMOBILE_STORE_VALUE; ";
             command += "printf '%s' '" + encoded + "' | base64 -d | "
@@ -528,22 +669,28 @@ public final class MainActivity extends Activity {
             commandIntent.putExtra(SESSION_ACTION, "0");
             commandIntent.putExtra(COMMAND_LABEL, "ArchMobile · " + task);
             commandIntent.putExtra(COMMAND_DESCRIPTION,
-                    background ? "Runs an ArchMobile maintenance operation." : "Starts an interactive Arch Linux session.");
+                    background ? "Runs an ArchMobile maintenance operation." : "Runs an interactive command in Termux.");
 
             int requestCode = (int) (System.nanoTime() & 0x7fffffff);
             Intent resultIntent = new Intent(this, RuntimeResultReceiver.class);
             resultIntent.setAction(RESULT_ACTION);
             resultIntent.setData(Uri.parse("archmobile://result/" + task + "/" + requestCode));
-            resultIntent.putExtra("archmobile_token", token);
+            resultIntent.putExtra("archmobile_token", operationToken);
             resultIntent.putExtra("archmobile_task", task);
             int flags = PendingIntent.FLAG_ONE_SHOT;
             if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
             PendingIntent callback = PendingIntent.getBroadcast(this, requestCode, resultIntent, flags);
             commandIntent.putExtra(PENDING_INTENT, callback);
             startService(commandIntent);
-        } catch (IOException | SecurityException | IllegalStateException error) {
-            showFailure("Could not start Termux",
-                    message(error) + "\n\nSet allow-external-apps=true in Termux's ~/.termux/termux.properties file, then retry.");
+        } catch (IOException error) {
+            if (operationToken != null) removePendingToken(this, operationToken);
+            showFailure("Could not prepare the Termux command",
+                    message(error) + "\n\nCheck that Termux is installed and its command permission is allowed.");
+        } catch (RuntimeException error) {
+            if (operationToken != null) removePendingToken(this, operationToken);
+            showFailure("Termux could not be started",
+                    nonEmpty(message(error), "", "Android rejected the Termux command request.")
+                            + "\n\nIn Termux, set allow-external-apps = true in ~/.termux/termux.properties, save it, then run termux-reload-settings.");
         }
     }
 
@@ -569,28 +716,149 @@ public final class MainActivity extends Activity {
     }
 
     private void showRuntimeCenter() {
-        String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
+        final String[] sections = {"Runtime health & updates", "Backup & storage", "Desktop & sharing",
                 "Compatibility", "Performance", "Install terminal tools", "Recovery & repair",
-                "Workspace checkpoints", "Project Vault", "Arch App Store"};
-        new AlertDialog.Builder(this).setTitle("ArchMobile Runtime Center")
-                .setItems(sections, (dialog, which) -> {
-                    switch (which) {
-                        case 0: showHealthMenu(); break;
-                        case 1: showStorageMenu(); break;
-                        case 2: showDesktopMenu(); break;
-                        case 3: showCompatibilityMenu(); break;
-                        case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
-                        case 5: runMaintenance("85-install-linux-tools.sh", null, true, "linux-tools"); break;
-                        case 6: showRecoveryMenu(); break;
-                        case 7: showWorkspaceMenu(); break;
-                        case 8: showProjectVaultMenu(); break;
-                        case 9: showArchAppStoreMenu(); break;
+                "Workspace checkpoints", "Project Vault", "Arch App Store", "Graphics & GPU Acceleration",
+                "Linux workspace & desktop essentials"};
+        final String[] descriptions = {
+                "System state, rootfs integrity, package updates and safe cleanup",
+                "Full Linux backups, restore, export and shared storage",
+                "XFCE, display scaling, file manager, keyboard and clipboard",
+                "Box64, QEMU x86_64 and per-app launch profiles",
+                "CPU, memory, free storage and conservative build-job estimates",
+                "Install nnn, btop, Fastfetch, fzf and bat",
+                "Inspect failed setup, repair first boot and clean stale downloads",
+                "Save and restore terminal sessions and workspace layouts",
+                "Encrypted project snapshots, restore staging and retention",
+                "Browse and install applications built for Arch Linux ARM64",
+                "Experimental Mali GPU bridges, per-app rendering and renderer verification",
+                "Shared Android files, familiar home folders, desktop shortcuts and everyday Linux apps"
+        };
+        final java.util.ArrayList<Integer> visible = new java.util.ArrayList<>();
+        for (int i = 0; i < sections.length; i++) visible.add(i);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.setBackgroundColor(Color.rgb(12, 21, 32));
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Search Runtime Center");
+        search.setTextColor(Color.rgb(235, 246, 253));
+        search.setHintTextColor(Color.rgb(130, 154, 173));
+        search.setTextSize(15);
+        search.setPadding(dp(14), dp(10), dp(14), dp(10));
+        search.setBackground(panelBackground(
+                Color.rgb(19, 35, 49), Color.rgb(49, 91, 116), 14));
+        panel.addView(search, new LinearLayout.LayoutParams(-1, dp(50)));
+
+        TextView hint = new TextView(this);
+        hint.setText("12 tools · Find a feature or task");
+        hint.setTextSize(11);
+        hint.setTextColor(Color.rgb(125, 155, 177));
+        hint.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.rgb(34, 55, 72)));
+        list.setDividerHeight(dp(1));
+        list.setSelector(android.R.color.transparent);
+        android.widget.ArrayAdapter<Integer> adapter =
+                new android.widget.ArrayAdapter<Integer>(this, android.R.layout.simple_list_item_2, visible) {
+            @Override public android.view.View getView(int position, android.view.View convertView,
+                                                       android.view.ViewGroup parent) {
+                LinearLayout item;
+                TextView primary;
+                TextView secondary;
+                if (convertView instanceof LinearLayout) {
+                    item = (LinearLayout) convertView;
+                    primary = (TextView) item.getChildAt(0);
+                    secondary = (TextView) item.getChildAt(1);
+                } else {
+                    item = new LinearLayout(MainActivity.this);
+                    item.setOrientation(LinearLayout.VERTICAL);
+                    item.setPadding(dp(14), dp(11), dp(12), dp(11));
+                    primary = new TextView(MainActivity.this);
+                    primary.setTextSize(15);
+                    primary.setTypeface(android.graphics.Typeface.create(
+                            "sans-serif-medium", android.graphics.Typeface.NORMAL));
+                    primary.setTextColor(Color.rgb(225, 240, 250));
+                    secondary = new TextView(MainActivity.this);
+                    secondary.setTextSize(11);
+                    secondary.setTextColor(Color.rgb(138, 165, 185));
+                    secondary.setPadding(0, dp(3), 0, 0);
+                    item.addView(primary, new LinearLayout.LayoutParams(-1, -2));
+                    item.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
+                }
+                int section = getItem(position);
+                primary.setText(sections[section]);
+                secondary.setText(descriptions[section]);
+                return item;
+            }
+        };
+        list.setAdapter(adapter);
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1,
+                adaptiveDialogListHeight(410));
+        panel.addView(list, listParams);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("ArchMobile Runtime Center")
+                .setView(panel)
+                .setNegativeButton("Close", null)
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            int section = adapter.getItem(position);
+            dialog.dismiss();
+            openRuntimeSection(section);
+        });
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String query = s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                visible.clear();
+                for (int i = 0; i < sections.length; i++) {
+                    if (sections[i].toLowerCase(java.util.Locale.ROOT).contains(query)
+                            || descriptions[i].toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                        visible.add(i);
                     }
-                }).setNegativeButton("Close", null).show();
+                }
+                adapter.notifyDataSetChanged();
+                hint.setText(visible.size() + " matching tools");
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        dialog.show();
     }
 
+    private int adaptiveDialogListHeight(int desiredDp) {
+        float density = getResources().getDisplayMetrics().density;
+        int screenHeightDp = Math.round(getResources().getDisplayMetrics().heightPixels / density);
+        int availableDp = Math.max(120, screenHeightDp - 270);
+        return dp(Math.min(desiredDp, availableDp));
+    }
 
-
+    private void openRuntimeSection(int which) {
+        switch (which) {
+            case 0: showHealthMenu(); break;
+            case 1: showStorageMenu(); break;
+            case 2: showDesktopMenu(); break;
+            case 3: showCompatibilityMenu(); break;
+            case 4: runMaintenance("94-performance-center.sh", "report", false, "performance-report"); break;
+            case 5:
+                confirmRuntimeAction("Install terminal tools?",
+                        "ArchMobile will install nnn, btop, Fastfetch, fzf and bat in the ARM64 guest. This downloads packages and uses internal storage.",
+                        "Install tools", () ->
+                                runMaintenance("85-install-linux-tools.sh", null, false, "linux-tools", true));
+                break;
+            case 6: showRecoveryMenu(); break;
+            case 7: showWorkspaceMenu(); break;
+            case 8: showProjectVaultMenu(); break;
+            case 9: showArchAppStoreMenu(); break;
+            case 10: showGpuMenu(); break;
+            case 11: showLinuxWorkspaceMenu(); break;
+        }
+    }
 
     private static final class AppStoreEntry {
         final String category;
@@ -682,8 +950,6 @@ public final class MainActivity extends Activity {
     }
 
     private void runArchAppStoreAction(String action, String value, String task, boolean background) {
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
         setLoading(true);
         setStatus("Arch App Store · " + task.replace('-', ' '),
                 "Querying the Arch Linux ARM64 package database through pacman.");
@@ -713,16 +979,100 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("Close", null).show();
             return;
         }
-        String[] labels = new String[entries.size()];
-        for (int i = 0; i < entries.size(); i++) {
-            AppStoreEntry entry = entries.get(i);
-            String state = entry.state.replace('-', ' ');
-            labels[i] = entry.name + "  ·  " + state
-                    + (entry.version.isEmpty() ? "" : "  ·  " + entry.version);
-        }
-        new AlertDialog.Builder(this).setTitle(title)
-                .setItems(labels, (dialog, which) -> showArchAppStoreDetails(entries.get(which)))
-                .setNegativeButton("Back", (dialog, which) -> showArchAppStoreMenu()).show();
+        ArrayList<AppStoreEntry> filtered = new ArrayList<>(entries);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.setBackgroundColor(Color.rgb(12, 21, 32));
+
+        EditText filter = new EditText(this);
+        filter.setSingleLine(true);
+        filter.setHint("Filter by app, package or category");
+        filter.setTextColor(Color.rgb(235, 246, 253));
+        filter.setHintTextColor(Color.rgb(130, 154, 173));
+        filter.setTextSize(14);
+        filter.setPadding(dp(14), dp(10), dp(14), dp(10));
+        filter.setBackground(panelBackground(
+                Color.rgb(19, 35, 49), Color.rgb(49, 91, 116), 14));
+        panel.addView(filter, new LinearLayout.LayoutParams(-1, dp(50)));
+
+        TextView count = new TextView(this);
+        count.setText(entries.size() + " applications");
+        count.setTextSize(11);
+        count.setTextColor(Color.rgb(125, 155, 177));
+        count.setPadding(dp(4), dp(8), dp(4), dp(4));
+        panel.addView(count, new LinearLayout.LayoutParams(-1, -2));
+
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.rgb(34, 55, 72)));
+        list.setDividerHeight(dp(1));
+        list.setSelector(android.R.color.transparent);
+        android.widget.ArrayAdapter<AppStoreEntry> adapter =
+                new android.widget.ArrayAdapter<AppStoreEntry>(this,
+                        android.R.layout.simple_list_item_2, filtered) {
+            @Override public android.view.View getView(int position, android.view.View convertView,
+                                                       android.view.ViewGroup parent) {
+                LinearLayout item;
+                TextView primary;
+                TextView secondary;
+                if (convertView instanceof LinearLayout) {
+                    item = (LinearLayout) convertView;
+                    primary = (TextView) item.getChildAt(0);
+                    secondary = (TextView) item.getChildAt(1);
+                } else {
+                    item = new LinearLayout(MainActivity.this);
+                    item.setOrientation(LinearLayout.VERTICAL);
+                    item.setPadding(dp(14), dp(10), dp(12), dp(10));
+                    primary = new TextView(MainActivity.this);
+                    primary.setTextSize(14);
+                    primary.setTypeface(android.graphics.Typeface.create(
+                            "sans-serif-medium", android.graphics.Typeface.NORMAL));
+                    primary.setTextColor(Color.rgb(225, 240, 250));
+                    secondary = new TextView(MainActivity.this);
+                    secondary.setTextSize(11);
+                    secondary.setTextColor(Color.rgb(138, 165, 185));
+                    secondary.setPadding(0, dp(3), 0, 0);
+                    item.addView(primary, new LinearLayout.LayoutParams(-1, -2));
+                    item.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
+                }
+                AppStoreEntry entry = getItem(position);
+                primary.setText(entry.name + "  ·  " + entry.state.replace('-', ' '));
+                String metadata = entry.packageName + "  ·  " + entry.category;
+                if (!entry.version.isEmpty()) metadata += "  ·  " + entry.version;
+                secondary.setText(metadata);
+                return item;
+            }
+        };
+        list.setAdapter(adapter);
+        panel.addView(list, new LinearLayout.LayoutParams(-1, adaptiveDialogListHeight(400)));
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title)
+                .setView(panel)
+                .setNegativeButton("Back", (d, w) -> showArchAppStoreMenu())
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            AppStoreEntry selected = adapter.getItem(position);
+            dialog.dismiss();
+            showArchAppStoreDetails(selected);
+        });
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int countChanged) {
+                String query = s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                filtered.clear();
+                for (AppStoreEntry entry : entries) {
+                    String haystack = (entry.name + " " + entry.packageName + " "
+                            + entry.category + " " + entry.description + " "
+                            + entry.state + " " + entry.version)
+                            .toLowerCase(java.util.Locale.ROOT);
+                    if (haystack.contains(query)) filtered.add(entry);
+                }
+                adapter.notifyDataSetChanged();
+                count.setText(filtered.size() + " of " + entries.size() + " applications");
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        dialog.show();
     }
 
     private void showArchAppStoreDetails(AppStoreEntry entry) {
@@ -732,7 +1082,7 @@ public final class MainActivity extends Activity {
                 + "\nStatus: " + state
                 + (entry.version.isEmpty() ? "" : "\nVersion: " + entry.version)
                 + "\n\n" + entry.description
-                + "\\n\\nPackages are checked against the guest's configured ARM64 repositories. "
+                + "\n\nPackages are checked against the guest's configured ARM64 repositories. "
                 + "Graphical applications require a working desktop display; install XFCE + Termux:X11 from Desktop & sharing first. "
                 + "Some applications may still be incompatible with Android/PRoot.";
         AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(entry.name)
@@ -771,12 +1121,16 @@ public final class MainActivity extends Activity {
                 "Add project folder", "Remove project folder", "Create snapshot now",
                 "List snapshots", "Restore file / folder to staging", "Verify repository",
                 "Enable automatic snapshots every 30 minutes", "Disable automatic snapshots",
+                "Prune old snapshots (keep 7 daily, 4 weekly, 3 monthly)",
                 "Project Vault status"};
         new AlertDialog.Builder(this).setTitle("Project Vault")
                 .setItems(items, (dialog, which) -> {
                     switch (which) {
                         case 0:
-                            runProjectVaultAction("install", "install", false);
+                            confirmRuntimeAction("Install Project Vault tools?",
+                                    "This installs curl, bzip2, coreutils and tmux, then downloads the official Restic ARM64 release and verifies its SHA-256 checksum before installation. Pacman will display the package transaction for review.",
+                                    "Install tools", () ->
+                                            runProjectVaultAction("install", "install", true));
                             break;
                         case 1:
                             new AlertDialog.Builder(this).setTitle("Create encrypted Project Vault?")
@@ -811,7 +1165,7 @@ public final class MainActivity extends Activity {
                             break;
                         case 8:
                             new AlertDialog.Builder(this).setTitle("Enable automatic snapshots?")
-                                    .setMessage("Project Vault first creates a snapshot, then saves every 30 minutes while ArchMobile is running. If Android stops Termux, automatic snapshots resume the next time ArchMobile launches. This is a local backup on the same device, not protection against device loss.")
+                                    .setMessage("Project Vault first creates a snapshot and enables automatic backups every 30 minutes. They start with your next ArchMobile terminal or desktop session and stop when that session exits. This is a local backup on the same device, not protection against device loss.")
                                     .setNegativeButton("Cancel", null)
                                     .setPositiveButton("Enable", (d, w) ->
                                             runProjectVaultAction("auto-on", "auto-enable", false))
@@ -821,6 +1175,14 @@ public final class MainActivity extends Activity {
                             runProjectVaultAction("auto-off", "auto-disable", false);
                             break;
                         case 10:
+                            new AlertDialog.Builder(this).setTitle("Prune old Project Vault snapshots?")
+                                    .setMessage("This applies a retention policy: keep the latest 7 daily, 4 weekly, and 3 monthly snapshots. Older snapshots outside that policy will be forgotten and unused encrypted data blocks will be pruned. This cannot be undone. Your current project files are not changed.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Prune snapshots", (d, w) ->
+                                            runProjectVaultAction("prune", "retention-prune", false))
+                                    .show();
+                            break;
+                        case 11:
                             runProjectVaultAction("status", "status", false);
                             break;
                     }
@@ -838,7 +1200,7 @@ public final class MainActivity extends Activity {
                                 .setMessage("ArchMobile will install tmux and two pinned open-source plugins in Arch Linux. Close the current plain terminal and relaunch ArchMobile afterward. Automatic saves run every 15 minutes.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Install", (d, w) ->
-                                        runMaintenance("97-workspace-checkpoints.sh", "install", true, "workspace-install", true))
+                                        runMaintenance("97-workspace-checkpoints.sh", "install", false, "workspace-install", true))
                                 .show();
                     } else if (which == 1) {
                         runMaintenance("97-workspace-checkpoints.sh", "save", true, "workspace-save", true);
@@ -876,7 +1238,7 @@ public final class MainActivity extends Activity {
                                 .setMessage("This retries Arch Linux keyring setup and package initialization without replacing the installed rootfs. It requires internet access and will not run while Linux is active.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Repair", (d, w) ->
-                                        runMaintenance("96-runtime-recovery.sh", "repair-first-boot", false, "recovery-first-boot"))
+                                        runMaintenance("96-runtime-recovery.sh", "repair-first-boot", false, "recovery-first-boot", false))
                                 .show();
                     } else {
                         new AlertDialog.Builder(this).setTitle("Clean abandoned downloads?")
@@ -896,28 +1258,56 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Runtime health & updates")
                 .setItems(items, (dialog, which) -> {
                     String[] actions = {"status", "integrity", "update", "repair", "cleanup", "upgrade-host"};
-                    runMaintenance("91-runtime-center.sh", actions[which], false, "runtime-" + actions[which]);
+                    String action = actions[which];
+                    if ("update".equals(action)) {
+                        confirmRuntimeAction("Update Arch Linux?",
+                                "Runs a full pacman system upgrade (pacman -Syu). Installed packages and dependencies may change. Save important work and close Linux first.",
+                                "Update system", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action, false));
+                    } else if ("repair".equals(action)) {
+                        confirmRuntimeAction("Refresh package databases and repair?",
+                                "Runs pacman -Syyu followed by a package database check. This refreshes repository metadata and upgrades packages. It can use significant storage and network data.",
+                                "Run repair pass", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action, false));
+                    } else if ("cleanup".equals(action)) {
+                        confirmRuntimeAction("Clean package caches?",
+                                "Removes cached package archives and only orphaned PRoot images supported by your PRoot-Distro version. Installed apps and your home files are kept.",
+                                "Clean safe caches", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action, false));
+                    } else if ("upgrade-host".equals(action)) {
+                        confirmRuntimeAction("Update Termux PRoot runtime?",
+                                "Runs pkg update and reinstalls the Termux proot and proot-distro packages. This changes the Android-side Linux host tools, not the Arch guest.",
+                                "Update host tools", () ->
+                                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action));
+                    } else {
+                        runMaintenance("91-runtime-center.sh", action, false, "runtime-" + action);
+                    }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
 
     private void showStorageMenu() {
         String[] items = {"Create full Linux backup", "Restore latest backup (replaces rootfs)",
-                "Export latest backup to Android Downloads", "Prepare shared Android folder"};
+                "Export latest backup to Android Downloads", "Prepare shared Android folder",
+                "List all Linux backups", "Verify latest backup archive"};
         new AlertDialog.Builder(this).setTitle("Backup & storage")
                 .setItems(items, (dialog, which) -> {
                     if (which == 0) {
                         runMaintenance("91-runtime-center.sh", "backup", false, "backup");
                     } else if (which == 1) {
                         new AlertDialog.Builder(this).setTitle("Replace Arch Linux rootfs?")
-                                .setMessage("Restore replaces the current ArchMobile filesystem with the latest backup. A safety backup is made first, but keep another copy too.")
+                                .setMessage("Restore replaces the current ArchMobile filesystem with the latest verified backup. A safety backup is made first, but keep another copy too.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Restore", (d, w) ->
                                         runMaintenance("91-runtime-center.sh", "restore", false, "restore"))
                                 .show();
                     } else if (which == 2) {
                         runMaintenance("91-runtime-center.sh", "export", false, "export-backup");
-                    } else {
+                    } else if (which == 3) {
                         runMaintenance("92-desktop-center.sh", "share", false, "share-folder");
+                    } else if (which == 4) {
+                        runMaintenance("91-runtime-center.sh", "list-backups", false, "list-backups");
+                    } else {
+                        runMaintenance("91-runtime-center.sh", "verify-latest", false, "verify-latest-backup");
                     }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
@@ -925,13 +1315,164 @@ public final class MainActivity extends Activity {
     private void showDesktopMenu() {
         String[] items = {"Install XFCE + Termux:X11 packages", "Display scaling: 96 DPI",
                 "Display scaling: 120 DPI", "Display scaling: 144 DPI", "Keyboard settings",
-                "Mouse settings", "Display settings", "Open Thunar file manager",
-                "Prepare shared Android folder", "Install clipboard helpers"};
+                "Mouse settings", "Display settings", "Open graphical file manager",
+                "Prepare shared Android folder", "Install clipboard helpers",
+                "Apply Mobile Workspace profile", "Mobile Workspace status",
+                "Reset Mobile Workspace profile", "Custom display scaling…"};
         new AlertDialog.Builder(this).setTitle("Desktop & sharing")
                 .setItems(items, (dialog, which) -> {
                     String[] actions = {"install", "dpi-96", "dpi-120", "dpi-144", "keyboard",
-                            "mouse", "display", "file-manager", "share", "clipboard"};
-                    runMaintenance("92-desktop-center.sh", actions[which], false, "desktop-" + actions[which]);
+                            "mouse", "display", "file-manager", "share", "clipboard",
+                            "mobile-apply", "mobile-status", "mobile-reset"};
+                    if (which == 13) {
+                        showCustomDpiDialog();
+                        return;
+                    }
+                    String action = actions[which];
+                    if ("mobile-apply".equals(action)) {
+                        confirmRuntimeAction("Apply Mobile Workspace profile?",
+                                "Adds larger XFCE controls, touch-friendly window behavior and desktop shortcuts for installed Linux apps. Existing XFCE values are backed up first so Reset can restore them. Restart XFCE to see all changes.",
+                                "Apply profile", () ->
+                                        runMaintenance("101-mobile-workspace.sh", "apply", false,
+                                                "mobile-workspace-apply", true));
+                    } else if ("mobile-status".equals(action)) {
+                        runMaintenance("101-mobile-workspace.sh", "status", true,
+                                "mobile-workspace-status", true);
+                    } else if ("mobile-reset".equals(action)) {
+                        confirmRuntimeAction("Reset Mobile Workspace profile?",
+                                "Restores the XFCE settings captured before the profile was first applied and removes only ArchMobile-managed desktop shortcuts. Your other shortcuts and files are kept.",
+                                "Reset profile", () ->
+                                        runMaintenance("101-mobile-workspace.sh", "reset", false,
+                                                "mobile-workspace-reset", true));
+                    } else if ("install".equals(action)) {
+                        confirmRuntimeAction("Install XFCE desktop?",
+                                "This installs XFCE, desktop utilities, Termux:X11 and Termux:API. The download can be large and requires free internal storage. The matching Termux:X11 Android companion app must also be installed.",
+                                "Install desktop", () ->
+                                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action, false));
+                    } else if ("clipboard".equals(action)) {
+                        confirmRuntimeAction("Install clipboard helpers?",
+                                "This checks for the Termux:API Android companion and installs two explicit clipboard commands inside Arch Linux. It does not enable continuous X11 clipboard synchronization.",
+                                "Continue", () ->
+                                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action));
+                    } else {
+                        runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action);
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+
+    private void showCustomDpiDialog() {
+        EditText value = new EditText(this);
+        value.setSingleLine(true);
+        value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        value.setHint("72–200 (example: 135)");
+        new AlertDialog.Builder(this).setTitle("Custom desktop scaling")
+                .setMessage("Choose a DPI value between 72 and 200. The setting is applied the next time the XFCE desktop starts.")
+                .setView(value)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save DPI", (dialog, which) -> {
+                    String entered = value.getText().toString().trim();
+                    int dpi;
+                    try {
+                        dpi = Integer.parseInt(entered);
+                    } catch (NumberFormatException error) {
+                        Toast.makeText(this, "Enter a whole number from 72 to 200.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (dpi < 72 || dpi > 200) {
+                        Toast.makeText(this, "DPI must be between 72 and 200.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    runMaintenance("92-desktop-center.sh", "dpi-" + dpi,
+                            false, "desktop-dpi-" + dpi);
+                }).show();
+    }
+
+    private void showLinuxWorkspaceMenu() {
+        String[] items = {"Set up Linux home and shared Android files",
+                "Check workspace status", "Install command-line essentials",
+                "Install lightweight desktop apps", "Reset ArchMobile desktop shortcuts"};
+        new AlertDialog.Builder(this).setTitle("Linux Workspace")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            confirmRuntimeAction("Set up your Linux workspace?",
+                                    "Creates familiar home folders and shortcuts for apps you already installed. When Termux shared storage is enabled, it also connects Android files at /mnt/shared. Existing files and personal shortcuts are kept.",
+                                    "Set up workspace", () ->
+                                            runMaintenance("102-linux-workspace.sh", "setup", true,
+                                                    "linux-workspace-setup", false));
+                            break;
+                        case 1:
+                            runMaintenance("102-linux-workspace.sh", "status", true,
+                                    "linux-workspace-status", false);
+                            break;
+                        case 2:
+                            confirmRuntimeAction("Install command-line essentials?",
+                                    "Adds Git, manual pages, shell completion, archive tools, rsync, jq, ripgrep, fd and htop to Arch Linux ARM64. The installer checks repository architecture first. Pacman will show the full upgrade and disk-space changes. Close your Linux session first.",
+                                    "Install tools", () ->
+                                            runMaintenance("102-linux-workspace.sh", "install-cli", false,
+                                                    "linux-cli-essentials", false));
+                            break;
+                        case 3:
+                            confirmRuntimeAction("Install desktop essentials?",
+                                    "Adds Mousepad, Ristretto, Xarchiver, Thunar archive integration, XFCE Task Manager and GVFS support. These apps need XFCE/Termux:X11. The installer checks ARM64 package metadata and lets Pacman show all changes. Close your Linux session first.",
+                                    "Install desktop apps", () ->
+                                            runMaintenance("102-linux-workspace.sh", "install-desktop", false,
+                                                    "linux-desktop-essentials", false));
+                            break;
+                        case 4:
+                            confirmRuntimeAction("Reset ArchMobile shortcuts?",
+                                    "Removes only desktop shortcuts marked as ArchMobile-managed and the Shared files link created by ArchMobile. Your personal files, folders and other shortcuts stay in place.",
+                                    "Reset shortcuts", () ->
+                                            runMaintenance("102-linux-workspace.sh", "reset", true,
+                                                    "linux-workspace-reset", false));
+                            break;
+                    }
+                }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+    private void showGpuMenu() {
+        String[] items = {"GPU compatibility report",
+                "Install Mali GLES / virgl bridge (experimental)",
+                "Install ANGLE + Vulkan bridge (experimental)",
+                "Configure per-app Linux GPU command",
+                "Start GPU bridge", "Stop GPU bridge", "Verify OpenGL renderer"};
+        new AlertDialog.Builder(this).setTitle("Graphics & GPU Acceleration")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            runMaintenance("100-gpu-center.sh", "report", true,
+                                    "gpu-compatibility-report", false);
+                            break;
+                        case 1:
+                            confirmRuntimeAction("Install GLES / virgl bridge?",
+                                    "Installs Termux's virglrenderer Android package and mesa-demos. This uses the existing Android GLES driver through a Linux userspace bridge. It does not install a kernel driver or change /vendor. The published test reports use Mali-G57; Mali-G610 is experimental and must be verified on this phone.",
+                                    "Install GLES bridge", () ->
+                                            runMaintenance("100-gpu-center.sh", "install-gles", false,
+                                                    "gpu-install-gles", false));
+                            break;
+                        case 2:
+                            confirmRuntimeAction("Install ANGLE + Vulkan bridge?",
+                                    "Installs Termux ANGLE, virglrenderer and Vulkan loader packages, then registers the existing Mali Vulkan library if it is discoverable. Android's vendor driver is not replaced. This is experimental on Mali-G610 and may not accelerate every app.",
+                                    "Install Vulkan bridge", () ->
+                                            runMaintenance("100-gpu-center.sh", "install-vulkan", false,
+                                                    "gpu-install-vulkan", false));
+                            break;
+                        case 3:
+                            runMaintenance("100-gpu-center.sh", "configure-guest", false,
+                                    "gpu-configure-guest", false);
+                            break;
+                        case 4:
+                            runMaintenance("100-gpu-center.sh", "start", false,
+                                    "gpu-start", false);
+                            break;
+                        case 5:
+                            runMaintenance("100-gpu-center.sh", "stop", false,
+                                    "gpu-stop", false);
+                            break;
+                        case 6:
+                            runMaintenance("100-gpu-center.sh", "verify", false,
+                                    "gpu-renderer-verify", false);
+                            break;
+                    }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
 
@@ -945,13 +1486,19 @@ public final class MainActivity extends Activity {
                             runMaintenance("93-compatibility-center.sh", "status", false, "compatibility-report");
                             break;
                         case 1:
-                            runMaintenance("81-install-x86_64-arch.sh", null, false, "install-qemu-x86_64");
+                            confirmRuntimeAction("Install x86_64 Arch Linux?",
+                                    "This downloads a separate x86_64 Arch userspace and installs QEMU user-mode emulation. It needs substantial storage and runs slower than native ARM64 applications.",
+                                    "Install x86_64", () ->
+                                            runMaintenance("81-install-x86_64-arch.sh", null, false, "install-qemu-x86_64", false));
                             break;
                         case 2:
                             startInteractiveScript("82-open-x86_64-arch.sh", "x86_64-session");
                             break;
                         case 3:
-                            runMaintenance("90-build-box64.sh", null, true, "build-box64", true);
+                            confirmRuntimeAction("Build Box64?",
+                                    "This downloads pinned Box64 source code and compiles it inside the ARM64 Arch guest. It may take a while and use significant CPU, memory and storage. The build uses a conservative automatic parallel-job limit.",
+                                    "Build Box64", () ->
+                                            runMaintenance("90-build-box64.sh", null, false, "build-box64", true));
                             break;
                         case 4:
                             runMaintenance("95-install-app-profiles.sh", null, true, "install-app-profiles", true);
@@ -960,35 +1507,31 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
 
+    private void confirmRuntimeAction(String title, String explanation, String confirmLabel,
+                                      Runnable confirmedAction) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(explanation)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(confirmLabel, (dialog, which) -> confirmedAction.run())
+                .show();
+    }
+
     private void runMaintenance(String asset, String action, boolean guest, String task) {
         runMaintenance(asset, action, true, task, guest);
     }
 
     private void runMaintenance(String asset, String action, boolean background, String task, boolean guest) {
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
         setLoading(true);
-        setStatus("Running " + task.replace('-', ' ') + "…",
-                "ArchMobile is working through Termux. Do not close Termux during this operation.");
+        setStatus("Working on your Linux setup…",
+                "ArchMobile is running this in Termux. Keep Termux open until the task is finished.");
         dispatchScript(asset, "maintenance-" + task, background, guest, action);
     }
 
     private void startInteractiveScript(String asset, String task) {
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
         setLoading(true);
         setStatus("Opening " + task.replace('-', ' ') + "…", "Starting the optional Linux environment.");
         dispatchScript(asset, task, false, false, null);
-    }
-
-    private byte[] readRootfsAsset(String name) throws IOException {
-        try (InputStream input = getAssets().open("rootfs/" + name);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return output.toByteArray();
-        }
     }
 
     private byte[] readAsset(String name) throws IOException {
@@ -1011,9 +1554,13 @@ public final class MainActivity extends Activity {
     }
 
     private void openTermux() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage(TERMUX);
-        if (launch != null) startActivity(launch);
-        else openUrl("https://github.com/termux/termux-app");
+        try {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(TERMUX);
+            if (launch != null) startActivity(launch);
+            else openUrl("https://github.com/termux/termux-app");
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "Could not open Termux. Open it from your Android app list.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openUrl(String url) {
@@ -1025,8 +1572,20 @@ public final class MainActivity extends Activity {
     }
 
     private void setLoading(boolean loading) {
+        isLoading = loading;
         spinner.setVisibility(loading ? View.VISIBLE : View.GONE);
-        if (loading) headline.setTextColor(Color.rgb(128, 203, 196));
+        if (loading) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            headline.setTextColor(Color.rgb(128, 203, 196));
+        } else {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        openTermux.setEnabled(!loading);
+        permissionSettings.setEnabled(!loading);
+        stopSession.setEnabled(!loading);
+        diagnostics.setEnabled(!loading);
+        lastDiagnostics.setEnabled(!loading);
+        runtimeCenter.setEnabled(!loading);
         retry.setVisibility(View.GONE);
     }
 
@@ -1039,8 +1598,10 @@ public final class MainActivity extends Activity {
     private void hideActions() {
         retry.setVisibility(View.GONE);
         openTermux.setVisibility(View.GONE);
+        permissionSettings.setVisibility(View.GONE);
         stopSession.setVisibility(View.GONE);
         diagnostics.setVisibility(View.GONE);
+        lastDiagnostics.setVisibility(View.GONE);
         runtimeCenter.setVisibility(View.GONE);
     }
 
@@ -1051,19 +1612,27 @@ public final class MainActivity extends Activity {
         detail.setText(description);
         retry.setVisibility(View.VISIBLE);
         openTermux.setVisibility(View.VISIBLE);
-        diagnostics.setVisibility(View.VISIBLE);
-        runtimeCenter.setVisibility(View.VISIBLE);
+        boolean termuxAvailable = installed(TERMUX);
+        diagnostics.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
+        lastDiagnostics.setVisibility(termuxAvailable
+                && getSharedPreferences(PREFS, MODE_PRIVATE).contains("last_diagnostics")
+                ? View.VISIBLE : View.GONE);
+        runtimeCenter.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
         stopSession.setVisibility(View.GONE);
+        permissionSettings.setVisibility(termuxAvailable ? View.VISIBLE : View.GONE);
     }
 
     private void showRunning() {
         setLoading(false);
         headline.setTextColor(Color.rgb(128, 203, 196));
-        setStatus("Arch Linux is running", "Your Linux session is open in Termux. Switch to Termux to use your terminal or desktop.");
+        setStatus("Your Linux space is ready", "Arch Linux is open in Termux. Switch over to use your terminal or desktop.");
         openTermux.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.VISIBLE);
         diagnostics.setVisibility(View.VISIBLE);
+        lastDiagnostics.setVisibility(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .contains("last_diagnostics") ? View.VISIBLE : View.GONE);
         runtimeCenter.setVisibility(View.VISIBLE);
+        permissionSettings.setVisibility(View.VISIBLE);
     }
 
     private int dp(int value) {
@@ -1074,10 +1643,70 @@ public final class MainActivity extends Activity {
         return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
     }
 
+    private static String pendingTokenKey(String value) {
+        return PENDING_TOKEN_PREFIX + value;
+    }
+
+    private static void registerPendingToken(android.content.Context context, String operationToken) {
+        long now = System.currentTimeMillis();
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            android.content.SharedPreferences.Editor editor = preferences.edit();
+            for (java.util.Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
+                if (!entry.getKey().startsWith(PENDING_TOKEN_PREFIX)
+                        || !(entry.getValue() instanceof Long)) continue;
+                long issuedAt = (Long) entry.getValue();
+                if (issuedAt <= 0L || now - issuedAt > PENDING_TOKEN_TTL_MS) {
+                    editor.remove(entry.getKey());
+                }
+            }
+            editor.putLong(pendingTokenKey(operationToken), now);
+            if (!editor.commit()) throw new IllegalStateException("Could not save the Termux operation token.");
+        }
+    }
+
+    private static boolean hasPendingToken(android.content.Context context, String operationToken) {
+        if (operationToken == null || operationToken.isEmpty()) return false;
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            long issuedAt = preferences.getLong(pendingTokenKey(operationToken), 0L);
+            if (issuedAt <= 0L) return false;
+            if (System.currentTimeMillis() - issuedAt > PENDING_TOKEN_TTL_MS) {
+                preferences.edit().remove(pendingTokenKey(operationToken)).commit();
+                return false;
+            }
+            return true;
+        }
+    }
+
+    private static boolean consumePendingToken(android.content.Context context, String operationToken) {
+        if (!hasPendingToken(context, operationToken)) return false;
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            long issuedAt = preferences.getLong(pendingTokenKey(operationToken), 0L);
+            if (issuedAt <= 0L || System.currentTimeMillis() - issuedAt > PENDING_TOKEN_TTL_MS) {
+                preferences.edit().remove(pendingTokenKey(operationToken)).commit();
+                return false;
+            }
+            return preferences.edit().remove(pendingTokenKey(operationToken)).commit();
+        }
+    }
+
+    private static void removePendingToken(android.content.Context context, String operationToken) {
+        if (operationToken == null || operationToken.isEmpty()) return;
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        synchronized (PENDING_TOKEN_LOCK) {
+            preferences.edit().remove(pendingTokenKey(operationToken)).apply();
+        }
+    }
+
     static void acceptStatus(android.content.Context context, Intent intent) {
         String supplied = intent.getStringExtra("token");
-        String stored = context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(TOKEN_KEY, null);
-        if (supplied == null || !supplied.equals(stored)) return;
+        if (!hasPendingToken(context, supplied)) return;
         String stage = intent.getStringExtra("stage");
         String message = intent.getStringExtra("message");
         if (stage == null || message == null) return;
@@ -1110,8 +1739,7 @@ public final class MainActivity extends Activity {
 
     static void acceptResult(android.content.Context context, Intent intent) {
         String supplied = intent.getStringExtra("archmobile_token");
-        String stored = context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(TOKEN_KEY, null);
-        if (supplied == null || !supplied.equals(stored)) return;
+        if (!consumePendingToken(context, supplied)) return;
         MainActivity activity = current.get();
         if (activity == null) return;
         String task = intent.getStringExtra("archmobile_task");
@@ -1131,11 +1759,24 @@ public final class MainActivity extends Activity {
         String stderr = result.getString("stderr", "");
         String internalMessage = result.getString("errmsg", "");
         if (internalError != -1) {
+            String lowerError = internalMessage.toLowerCase(java.util.Locale.ROOT);
+            String guidance = lowerError.contains("allow-external-apps")
+                    ? "Open Termux and edit ~/.termux/termux.properties. Add allow-external-apps = true, save, then run termux-reload-settings. This setting allows ArchMobile to execute commands inside Termux."
+                    : "Check the Termux command permission in Android app settings. Open Permissions & setup for guided steps.";
             showFailure("Termux could not run the command",
-                    internalMessage + "\n\nCheck allow-external-apps=true in Termux and the Android permission. Termux may need its Draw Over Apps permission to open the terminal automatically.");
+                    nonEmpty(internalMessage, "", "Termux rejected the command request.") + "\n\n" + guidance);
             return;
         }
-        if ("prepare".equals(task)) {
+        if ("rootfs-download".equals(task)) {
+            if (exitCode == 0) {
+                setStatus("Arch Linux download verified",
+                        "The official signature is valid. Importing the verified ARM64 filesystem now.");
+                dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+            } else {
+                showFailure("Arch Linux download failed",
+                        nonEmpty(stderr, stdout, "The download or official signature check failed. Check your connection and available storage, then retry."));
+            }
+        } else if ("prepare".equals(task)) {
             if (exitCode == 0) {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putBoolean(ROOTFS_IMPORTED_KEY, true).apply();
@@ -1148,18 +1789,47 @@ public final class MainActivity extends Activity {
                 runtimeCenter.setVisibility(View.VISIBLE);
             } else if (exitCode == 24) {
                 setLoading(false);
-                setStatus("An Arch Linux session is already active", "Duplicate launch blocked. Open Termux to return to your running Linux environment.");
+                setStatus("Your Linux session is already open", "ArchMobile found an active Linux session. Open Termux to return to it.");
                 openTermux.setVisibility(View.VISIBLE);
                 diagnostics.setVisibility(View.VISIBLE);
                 runtimeCenter.setVisibility(View.VISIBLE);
+                permissionSettings.setVisibility(View.VISIBLE);
+            } else if (exitCode == 25) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
+                downloadArchRootfs();
+            } else if (exitCode == 26) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
+                showFailure("Termux needs shared-storage access",
+                        "Before Linux can be imported, Termux must be able to read Android's shared Download folder. Open Permissions & setup, choose Set up Android shared-storage access, and approve the Android prompt.");
             } else {
                 String preparationOutput = nonEmpty(stderr, stdout,
-                        "The runtime exited with code " + exitCode + ". Run diagnostics.");
-                if (preparationOutput.contains("bundled Arch Linux image is missing")) {
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                            .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
-                }
-                showFailure("Arch Linux preparation failed", preparationOutput);
+                        "The runtime exited with code " + exitCode + ". Open Runtime Diagnostics for details.");
+                showFailure("Arch Linux setup needs attention", preparationOutput);
+            }
+        } else if ("termux-storage-setup".equals(task)) {
+            if (exitCode == 0) {
+                dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+            } else {
+                showFailure("Termux storage setup was not completed",
+                        nonEmpty(stderr, stdout, "Termux did not confirm access to shared Android storage.")
+                                + "\n\nOpen Permissions & setup to retry or review Termux's Android storage permission.");
+            }
+        } else if ("termux-access-check".equals(task)) {
+            setLoading(false);
+            if (exitCode == 0) {
+                headline.setTextColor(Color.rgb(128, 203, 196));
+                setStatus("Termux external commands are enabled",
+                        nonEmpty(stdout, "", "Termux is ready to receive commands from ArchMobile."));
+                runtimeCenter.setVisibility(View.VISIBLE);
+                permissionSettings.setVisibility(View.VISIBLE);
+            } else if (exitCode == 20) {
+                showFailure("One Termux setting still needs attention",
+                        nonEmpty(stdout, "", "Set allow-external-apps = true in ~/.termux/termux.properties, save the file, then run termux-reload-settings."));
+            } else {
+                showFailure("Could not check Termux settings",
+                        nonEmpty(stderr, stdout, "The Termux settings check could not be completed."));
             }
         } else if ("session".equals(task)) {
             if (exitCode == 0) {
@@ -1195,10 +1865,22 @@ public final class MainActivity extends Activity {
         } else if ("diagnostics".equals(task)) {
             setLoading(false);
             headline.setText("Runtime diagnostics completed");
-            detail.setText("Diagnostic output is shown below.");
-            new AlertDialog.Builder(this).setTitle("ArchMobile diagnostics")
-                    .setMessage(nonEmpty(stdout, stderr, "No diagnostic output was returned."))
-                    .setPositiveButton("Close", null).show();
+            detail.setText("The read-only system report is ready. Copy it or share it for troubleshooting.");
+            String report = nonEmpty(stdout, stderr, "No diagnostic output was returned.");
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("last_diagnostics", report)
+                    .putLong("last_diagnostics_time", System.currentTimeMillis())
+                    .apply();
+            lastDiagnostics.setVisibility(View.VISIBLE);
+            AlertDialog.Builder reportDialog = new AlertDialog.Builder(this)
+                    .setTitle("ArchMobile diagnostics")
+                    .setMessage(report.length() > 16000
+                            ? report.substring(0, 16000) + "\n… report truncated in this dialog …"
+                            : report)
+                    .setPositiveButton("Close", null)
+                    .setNeutralButton("Copy report", (dialog, which) -> copyReport(report))
+                    .setNegativeButton("Share", (dialog, which) -> shareReport(report));
+            reportDialog.show();
             retry.setVisibility(View.VISIBLE);
             runtimeCenter.setVisibility(View.VISIBLE);
         } else if (task != null && (task.startsWith("maintenance-app-store-list-")
@@ -1213,13 +1895,61 @@ public final class MainActivity extends Activity {
             boolean success = exitCode == 0;
             String output = nonEmpty(stdout, stderr, internalMessage.isEmpty()
                     ? "The command exited with code " + exitCode + "." : internalMessage);
-            setStatus(success ? "ArchMobile operation completed" : "ArchMobile operation failed",
-                    success ? "Review the operation report below." : "Review the error report below, then retry or run diagnostics.");
+            setStatus(success ? "All done" : "That did not work as expected",
+                    success ? "The task finished. Here is the report." : "Have a look at the message below, then try again or run a health check.");
             runtimeCenter.setVisibility(View.VISIBLE);
-            new AlertDialog.Builder(this).setTitle(task.substring("maintenance-".length()).replace('-', ' ')
-                    + (success ? " — completed" : " — failed"))
+            new AlertDialog.Builder(this).setTitle(success ? "Operation finished" : "Operation needs attention")
                     .setMessage(output.length() > 12000 ? output.substring(0, 12000) + "\n… output truncated …" : output)
                     .setPositiveButton("Close", null).show();
+        }
+    }
+
+    private void showSavedDiagnostics() {
+        android.content.SharedPreferences preferences =
+                getSharedPreferences(PREFS, MODE_PRIVATE);
+        String report = preferences.getString("last_diagnostics", "");
+        if (report.trim().isEmpty()) {
+            lastDiagnostics.setVisibility(View.GONE);
+            Toast.makeText(this, "No saved diagnostics report is available.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        long savedAt = preferences.getLong("last_diagnostics_time", 0L);
+        String title = savedAt > 0
+                ? "Saved diagnostics · " + android.text.format.DateFormat.getMediumDateFormat(this)
+                        .format(new java.util.Date(savedAt)) + " "
+                        + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(savedAt))
+                : "Saved ArchMobile diagnostics";
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(title)
+                .setMessage(report.length() > 16000
+                        ? report.substring(0, 16000) + "\n… report truncated in this dialog …"
+                        : report)
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Copy report", (dialog, which) -> copyReport(report))
+                .setNegativeButton("Share", (dialog, which) -> shareReport(report));
+        builder.show();
+    }
+
+    private void copyReport(String report) {
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "Clipboard is unavailable.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                "ArchMobile diagnostics", report));
+        Toast.makeText(this, "Diagnostics copied to clipboard.", Toast.LENGTH_SHORT).show();
+    }
+
+    private void shareReport(String report) {
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_SUBJECT, "ArchMobile diagnostics");
+        share.putExtra(Intent.EXTRA_TEXT, report);
+        try {
+            startActivity(Intent.createChooser(share, "Share ArchMobile diagnostics"));
+        } catch (Exception error) {
+            Toast.makeText(this, "No app is available to share the report.", Toast.LENGTH_LONG).show();
         }
     }
 

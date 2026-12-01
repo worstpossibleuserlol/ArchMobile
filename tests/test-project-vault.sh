@@ -60,6 +60,7 @@ case "$1" in
     echo restore >> "$MOCK_RESTIC_LOG"
     ;;
   check) echo check >> "$MOCK_RESTIC_LOG" ;;
+  forget) echo "$*" >> "$MOCK_RESTIC_LOG" ;;
   *) echo "unexpected restic action: $*" >&2; exit 9 ;;
 esac
 RESTIC
@@ -134,13 +135,30 @@ restored="$(find "$HOME/ArchMobileProjectVault/Restores" -type f -name notes.txt
 [[ -n "$restored" ]]
 grep -q '^restored-from-vault$' "$restored"
 
-# Repository verification, scheduler creation, and disabling are all checked.
+# Repository verification and scheduler lifecycle.
 ARCHMOBILE_ACTION=check bash "$script" > "$tmp/check.log"
 grep -q '^check$' "$MOCK_RESTIC_LOG"
+
+# Retention pruning uses the bounded policy and respects the backup lock.
+ARCHMOBILE_ACTION=prune bash "$script" > "$tmp/prune.log"
+grep -q -- '^forget --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune$' "$MOCK_RESTIC_LOG"
+grep -q 'Retention completed' "$tmp/prune.log"
+exec 7>"$HOME/.config/archmobile/project-vault/backup.lock"
+flock -n 7
+if ARCHMOBILE_ACTION=prune bash "$script" > "$tmp/prune-locked.log" 2>&1; then
+  echo "Project Vault unexpectedly pruned while another backup held the lock" >&2
+  exit 1
+fi
+grep -q 'backup or prune operation is already running' "$tmp/prune-locked.log"
+exec 7>&-
+
+# Automatic snapshots are enabled/disabled without detaching from the owning session.
 ARCHMOBILE_ACTION=auto-on bash "$script" > "$tmp/auto-on.log"
 [[ -f "$HOME/.config/archmobile/project-vault/auto-enabled" ]]
 [[ -x "$HOME/.local/bin/archmobile-project-vault-scheduler" ]]
-grep -q 'new-session' "$MOCK_RESTIC_LOG"
+grep -q 'Automatic snapshots are enabled every 30 minutes' "$tmp/auto-on.log"
+grep -q 'starts with the next ArchMobile terminal or desktop session' "$tmp/auto-on.log"
+grep -q 'readonly RESTORE_INTERVAL=1800' "$script"
 ARCHMOBILE_ACTION=auto-off bash "$script" > "$tmp/auto-off.log"
 flock -n "$HOME/.config/archmobile/project-vault/backup.lock" -c true
 [[ ! -e "$HOME/.config/archmobile/project-vault/auto-enabled" ]]
@@ -152,5 +170,45 @@ if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/no-sources.log" 2>&1; then
   exit 1
 fi
 grep -q 'No project folders are configured' "$tmp/no-sources.log"
+
+# Removing the final configured source must leave a truly empty list, not a newline-only file.
+mkdir -p "$HOME/Projects/Temporary"
+printf '%s\n' '~/Projects/Temporary' > "$tmp/remove-add-input"
+ARCHMOBILE_PROJECT_VAULT_INPUT_FILE="$tmp/remove-add-input" ARCHMOBILE_ACTION=add-source bash "$script" > "$tmp/remove-add.log" 2>&1
+printf '1\n' > "$tmp/remove-input"
+ARCHMOBILE_PROJECT_VAULT_INPUT_FILE="$tmp/remove-input" ARCHMOBILE_ACTION=remove-source bash "$script" > "$tmp/remove.log" 2>&1
+[[ ! -s "$HOME/.config/archmobile/project-vault/sources.list" ]]
+if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/no-sources-after-remove.log" 2>&1; then
+  echo "Project Vault unexpectedly backed up after its final source folder was removed" >&2
+  exit 1
+fi
+grep -q 'No project folders are configured' "$tmp/no-sources-after-remove.log"
+
+# Broken configuration symlinks must be rejected before redirection can create targets.
+for managed_file in sources.list excludes.txt; do
+  symlink_home="$tmp/symlink-$managed_file"
+  symlink_config="$symlink_home/.config/archmobile/project-vault"
+  outside_target="$tmp/outside-$managed_file"
+  mkdir -p "$symlink_config"
+  ln -s "$outside_target" "$symlink_config/$managed_file"
+  if HOME="$symlink_home" ARCHMOBILE_ACTION=status bash "$script" > "$tmp/symlink-$managed_file.log" 2>&1; then
+    echo "Project Vault unexpectedly accepted a broken symlink for $managed_file" >&2
+    exit 1
+  fi
+  [[ ! -e "$outside_target" ]]
+  grep -q "must not be a symlink: $symlink_config/$managed_file" "$tmp/symlink-$managed_file.log"
+done
+
+# Managed directories must not escape HOME through a symlinked parent such as ~/.config.
+symlink_parent_home="$tmp/symlink-parent-home"
+outside_config="$tmp/outside-config"
+mkdir -p "$symlink_parent_home" "$outside_config"
+ln -s "$outside_config" "$symlink_parent_home/.config"
+if HOME="$symlink_parent_home" ARCHMOBILE_ACTION=status bash "$script" > "$tmp/symlink-parent.log" 2>&1; then
+  echo "Project Vault unexpectedly followed a symlinked ~/.config parent" >&2
+  exit 1
+fi
+[[ ! -e "$outside_config/archmobile/project-vault/sources.list" ]]
+grep -q 'must resolve inside the Arch Linux home directory' "$tmp/symlink-parent.log"
 
 echo "ArchMobile Project Vault tests passed."

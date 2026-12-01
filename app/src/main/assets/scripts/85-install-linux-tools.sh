@@ -11,10 +11,30 @@ command -v pacman >/dev/null 2>&1 || {
 }
 
 packages=(nnn btop fastfetch fzf bat)
-echo "[ArchMobile] Installing terminal file and productivity tools…"
-pacman -Syu --needed --noconfirm "${packages[@]}"
+binaries=(nnn btop fastfetch fzf bat)
 
-for binary in nnn btop fastfetch fzf bat; do
+# Query the live repository metadata before changing the guest. This prevents
+# an x86_64-only or unavailable package from reaching an ARM64 transaction.
+for package in "${packages[@]}"; do
+  info="$(pacman -Si "$package" 2>/dev/null)" || {
+    echo "Package '$package' is not available in the current Arch repositories. Update the package databases and retry." >&2
+    exit 1
+  }
+  architecture="$(awk -F':[[:space:]]*' '/^Architecture[[:space:]]*:/ { print $2; exit }' <<<"$info")"
+  case "$architecture" in
+    aarch64|any) ;;
+    *)
+      echo "Refusing to install '$package': repository architecture is '${architecture:-unknown}', not ARM64-compatible." >&2
+      exit 1
+      ;;
+  esac
+done
+
+echo "[ArchMobile] Installing terminal file and productivity tools…"
+echo "Pacman will display the full upgrade and dependency transaction for review."
+pacman -Syu --needed "${packages[@]}"
+
+for binary in "${binaries[@]}"; do
   command -v "$binary" >/dev/null 2>&1 || {
     echo "Package installation finished but '$binary' is not on PATH." >&2
     exit 1

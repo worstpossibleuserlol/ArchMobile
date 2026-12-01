@@ -13,14 +13,61 @@ lock(){
   [[ -z "$(sessions || true)" ]] || fail "A Linux session is active. Close it before maintenance."
 }
 guest(){ proot-distro login "$NAME" -- /bin/bash -lc "$1"; }
-latest(){ ls -1t "$BACKUPS"/archmobile-20*.tar.gz 2>/dev/null | head -n1 || true; }
+secure_backup_dir(){
+  local home_real backup_real
+  home_real="$(realpath -e -- "$HOME")" || fail "Could not resolve Termux HOME."
+  [[ ! -L "$BACKUPS" ]] || fail "Refusing to use a symlinked ArchMobile backup directory."
+  [[ ! -e "$BACKUPS" || -d "$BACKUPS" ]] || fail "ArchMobile backup path exists but is not a directory."
+  backup_real="$(realpath -m -- "$BACKUPS")" || fail "Could not resolve the ArchMobile backup directory."
+  case "$backup_real" in
+    "$home_real"/*) ;;
+    *) fail "ArchMobile backups must remain inside Termux HOME." ;;
+  esac
+}
+latest(){
+  secure_backup_dir
+  local file newest="" newest_time=0 mtime
+  shopt -s nullglob
+  for file in "$BACKUPS"/archmobile-20*.tar.gz; do
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    mtime="$(stat -c %Y -- "$file" 2>/dev/null || echo 0)"
+    [[ "$mtime" =~ ^[0-9]+$ ]] || continue
+    if (( mtime >= newest_time )); then
+      newest_time="$mtime"
+      newest="$file"
+    fi
+  done
+  shopt -u nullglob
+  [[ -n "$newest" ]] || return 1
+  printf '%s' "$newest"
+}
 verify_archive(){
-  local list; [[ -s "$1" ]] || fail "Backup file is missing."
-  gzip -t "$1" || fail "Backup gzip integrity check failed."
+  local archive="$1" list
+  [[ -f "$archive" && ! -L "$archive" && -s "$archive" ]] || fail "Backup file is missing, not a regular file, or is a symlink."
+  gzip -t "$archive" || fail "Backup gzip integrity check failed."
   list="$(mktemp "$PREFIX/tmp/am-list.XXXXXX")"
-  tar -tzf "$1" > "$list" || { rm -f "$list"; fail "Backup archive cannot be read."; }
-  grep -Eq '^archmobile/(manifest\.json|rootfs/)' "$list" || { rm -f "$list"; fail "Not a PRoot-Distro ArchMobile backup."; }
-  rm -f "$list"
+  if ! tar -tzf "$archive" > "$list"; then
+    rm -f -- "$list"
+    fail "Backup archive cannot be read."
+  fi
+  if ! awk '
+    {
+      count++
+      if ($0 != "archmobile" && $0 != "archmobile/" && $0 !~ /^archmobile\//) bad=1
+      parts_count=split($0, parts, "/")
+      for (i=1; i<=parts_count; i++) if (parts[i] == "..") bad=1
+      if (substr($0, 1, 1) == "/") bad=1
+    }
+    END { exit (count == 0 || bad) }
+  ' "$list"; then
+    rm -f -- "$list"
+    fail "Backup archive contains paths outside the ArchMobile backup root."
+  fi
+  grep -Eq '^archmobile/(manifest\.json|rootfs/)' "$list" || {
+    rm -f -- "$list"
+    fail "Not a PRoot-Distro ArchMobile backup."
+  }
+  rm -f -- "$list"
 }
 status(){
   echo "=== ArchMobile Runtime Center ==="
@@ -43,17 +90,17 @@ integrity(){
 }
 update_arch(){
   present || fail "ArchMobile rootfs is not installed."; lock
-  guest 'set -Eeuo pipefail; pacman -Syu --noconfirm; pacman -Dk'
+  guest 'set -Eeuo pipefail; pacman -Syu; pacman -Dk'
   say "Arch Linux package update completed."
 }
 repair(){
   present || fail "ArchMobile rootfs is not installed."; lock
   say "Refreshing package databases, upgrading packages, and checking Pacman metadata..."
-  guest 'set -Eeuo pipefail; pacman -Syyu --noconfirm; pacman -Dk; test -x /bin/bash; test -x /usr/bin/pacman'
+  guest 'set -Eeuo pipefail; pacman -Syyu; pacman -Dk; test -x /bin/bash; test -x /usr/bin/pacman'
   say "Repair pass completed. Review Pacman warnings above."
 }
 backup(){
-  present || fail "ArchMobile rootfs is not installed."; lock; mkdir -p "$BACKUPS"
+  present || fail "ArchMobile rootfs is not installed."; lock; secure_backup_dir; mkdir -p "$BACKUPS"
   rootfs="$PREFIX/var/lib/proot-distro/containers/$NAME/rootfs"
   [[ -d "$rootfs" ]] || fail "PRoot-Distro rootfs directory is missing; run Runtime integrity checks."
   size_kb="$(du -sk "$rootfs" | awk '{print $1}')"
@@ -61,10 +108,23 @@ backup(){
   [[ "$size_kb" =~ ^[0-9]+$ && "$free_kb" =~ ^[0-9]+$ ]] || fail "Could not estimate backup storage requirements."
   required_kb=$((size_kb + 262144))
   (( free_kb >= required_kb )) || fail "Not enough free storage for a full backup: need at least the rootfs size plus 256 MiB of headroom."
-  dest="$BACKUPS/archmobile-$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID.tar.gz"
-  say "Creating full rootfs backup: $dest"
-  proot-distro backup "$NAME" --output "$dest"; verify_archive "$dest"
-  say "Backup verified: $dest"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID"
+  dest="$BACKUPS/archmobile-$stamp.tar.gz"
+  temp="$BACKUPS/.archmobile-$stamp.partial.tar.gz"
+  say "Creating full rootfs backup in a temporary file..."
+  if ! proot-distro backup "$NAME" --output "$temp"; then
+    rm -f -- "$temp"
+    fail "PRoot-Distro backup failed. The incomplete temporary archive was removed."
+  fi
+  if ! (verify_archive "$temp"); then
+    rm -f -- "$temp"
+    fail "Backup verification failed. The incomplete temporary archive was removed."
+  fi
+  if ! mv -f -- "$temp" "$dest"; then
+    rm -f -- "$temp"
+    fail "Could not publish the verified backup archive."
+  fi
+  say "Backup verified and published: $dest"
 }
 restore(){
   lock; archive="$(latest)"; [[ -n "$archive" ]] || fail "No backup found in $BACKUPS."
@@ -81,16 +141,58 @@ restore(){
   guest 'set -Eeuo pipefail; test -x /bin/bash; test -x /usr/bin/pacman; test -f /var/lib/archmobile/.initialized; pacman --version >/dev/null'
   say "Restore and essential rootfs validation completed."
 }
+list_backups(){
+  secure_backup_dir
+  echo "=== ArchMobile Linux backups ==="
+  local file mtime size count=0
+  local -a files=() records=()
+  shopt -s nullglob
+  files=("$BACKUPS"/archmobile-20*.tar.gz "$BACKUPS"/archmobile-before-restore-*.tar.gz)
+  shopt -u nullglob
+  for file in "${files[@]}"; do
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    mtime="$(stat -c %Y -- "$file" 2>/dev/null || echo 0)"
+    size="$(du -h -- "$file" 2>/dev/null | awk 'NR==1 {print $1}')"
+    [[ "$mtime" =~ ^[0-9]+$ ]] || continue
+    records+=("$mtime"$'\t'"${size:-unknown}"$'\t'"$file")
+    count=$((count + 1))
+  done
+  if (( count > 0 )); then
+    printf '%s\n' "${records[@]}" | sort -rn | while IFS=$'\t' read -r mtime size file; do
+      [[ -n "$file" ]] || continue
+      printf '%s  %s  %s\n' "$(date -d "@$mtime" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo unknown-time)" "$size" "$(basename "$file")"
+    done
+  fi
+  echo "Backup files found: $count"
+  (( count > 0 )) || echo "Create a full Linux backup from Backup & storage."
+}
+
+verify_latest_backup(){
+  local archive
+  archive="$(latest)" || fail "No verified backup candidate was found in $BACKUPS."
+  verify_archive "$archive"
+  say "Latest backup archive passed gzip and member-path validation: $(basename "$archive")"
+}
+
 export_backup(){
+  lock
   archive="$(latest)"; [[ -n "$archive" ]] || fail "No backup is available."
+  verify_archive "$archive"
   [[ -d "$HOME/storage/shared" ]] || fail "Run termux-setup-storage in Termux and grant Android storage permission first."
-  dest="$HOME/storage/shared/Download/ArchMobileBackups"; mkdir -p "$dest"; cp -p "$archive" "$dest/"
-  say "Exported backup to $dest/$(basename "$archive")"
+  [[ ! -L "$HOME/storage/shared/Download" ]] || fail "Refusing to export through a symlinked Downloads directory."
+  dest="$HOME/storage/shared/Download/ArchMobileBackups"
+  [[ ! -L "$dest" ]] || fail "Refusing to export through a symlinked backup export directory."
+  mkdir -p "$dest"
+  target="$dest/$(basename "$archive")"
+  [[ ! -L "$target" ]] || fail "Refusing to overwrite a symlinked exported backup."
+  cp -p "$archive" "$target"
+  verify_archive "$target"
+  say "Exported and verified backup: $target"
 }
 cleanup(){
   present || fail "ArchMobile rootfs is not installed."; lock
   say "Cleaning cached packages while preserving installed apps and user files..."
-  guest 'pacman -Sc --noconfirm'
+  guest 'pacman -Sc'
   if proot-distro clear-cache --help 2>&1 | grep -q -- '--orphan'; then proot-distro clear-cache --orphan
   else say "PRoot-Distro lacks orphan-only cleanup; host image cache left untouched."; fi
   find "$PREFIX/tmp" -maxdepth 1 -type d -name 'archmobile-rootfs.*' -mmin +2880 -exec rm -rf -- {} + 2>/dev/null || true
@@ -101,6 +203,7 @@ command -v proot-distro >/dev/null 2>&1 || fail "PRoot-Distro is missing."
 command -v flock >/dev/null 2>&1 || fail "Install util-linux in Termux."
 case "$action" in
  status) status ;; integrity) integrity ;; update) update_arch ;; repair) repair ;;
- backup) backup ;; restore) restore ;; export) export_backup ;; cleanup) cleanup ;;
+ backup) backup ;; restore) restore ;; export) export_backup ;;
+ list-backups) list_backups ;; verify-latest) verify_latest_backup ;; cleanup) cleanup ;;
  upgrade-host) upgrade_host ;; *) fail "Unknown Runtime Center action: $action" ;;
 esac

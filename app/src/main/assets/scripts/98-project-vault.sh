@@ -52,9 +52,26 @@ ask_secret() {
 }
 
 secure_layout() {
+  # Reject paths that resolve outside HOME before mkdir/chmod/redirection can follow them.
+  local home_real managed_path resolved_path
+  home_real="$(realpath -e -- "$HOME_DIR")" || fail "Could not resolve the Arch Linux home directory."
+  for managed_path in "$CONFIG_DIR" "$VAULT_ROOT" "$RESTORE_ROOT" \
+      "$HOME_DIR/.local/bin" "$HOME_DIR/.cache/archmobile"; do
+    resolved_path="$(realpath -m -- "$managed_path")" || fail "Could not resolve Project Vault path: $managed_path"
+    case "$resolved_path" in
+      "$home_real"/*) ;;
+      *) fail "Project Vault managed paths must resolve inside the Arch Linux home directory: $managed_path" ;;
+    esac
+  done
+  # Also reject direct symlinks, including dangling links, before touching files.
+  [[ ! -L "$CONFIG_DIR" && ! -L "$VAULT_ROOT" && ! -L "$RESTORE_ROOT" ]] \
+    || fail "Project Vault directories must not be symlinks."
   mkdir -p "$CONFIG_DIR" "$VAULT_ROOT" "$RESTORE_ROOT" "$HOME_DIR/.local/bin" "$HOME_DIR/.cache/archmobile"
+  for managed_path in "$SOURCES_FILE" "$EXCLUDES_FILE" "$PASSWORD_FILE" "$AUTO_FLAG" \
+      "$LOCK_FILE" "$SCHEDULER" "$REPO" "$REPO/config"; do
+    [[ ! -L "$managed_path" ]] || fail "Project Vault managed path must not be a symlink: $managed_path"
+  done
   chmod 700 "$CONFIG_DIR" "$VAULT_ROOT" "$RESTORE_ROOT" "$HOME_DIR/.cache/archmobile"
-  [[ ! -L "$CONFIG_DIR" && ! -L "$VAULT_ROOT" ]] || fail "Project Vault paths must not be symlinks."
   if [[ ! -e "$SOURCES_FILE" ]]; then
     : > "$SOURCES_FILE"
     chmod 600 "$SOURCES_FILE"
@@ -77,13 +94,12 @@ secure_layout() {
 EXCLUDES
     chmod 600 "$EXCLUDES_FILE"
   fi
-  [[ ! -L "$SOURCES_FILE" && ! -L "$EXCLUDES_FILE" ]] || fail "Project Vault configuration files must not be symlinks."
   chmod 600 "$SOURCES_FILE" "$EXCLUDES_FILE"
 }
 
 install_restic() {
   require_guest
-  pacman -S --needed --noconfirm curl bzip2 coreutils tmux
+  pacman -S --needed curl bzip2 coreutils tmux
   command -v curl >/dev/null 2>&1 || fail "curl is missing after package installation."
   command -v bzip2 >/dev/null 2>&1 || fail "bzip2 is missing after package installation."
   command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is missing after package installation."
@@ -162,12 +178,14 @@ normalize_source() {
 }
 validate_sources() {
   [[ -s "$SOURCES_FILE" ]] || fail "No project folders are configured. Add a folder first."
-  local source normalized
+  local source normalized count=0
   while IFS= read -r source || [[ -n "$source" ]]; do
     [[ -n "$source" ]] || continue
+    count=$((count + 1))
     normalized="$(normalize_source "$source")"
     [[ "$normalized" == "$source" ]] || fail "A configured folder path changed. Remove and add it again: $source"
   done < "$SOURCES_FILE"
+  (( count > 0 )) || fail "No project folders are configured. Add a folder first."
 }
 
 initialize_repository() {
@@ -195,20 +213,39 @@ initialize_repository() {
   fi
 }
 
+write_sources() {
+  local temp
+  temp="$(mktemp "$CONFIG_DIR/sources.list.XXXXXX")"
+  if (($#)); then
+    if ! printf '%s\n' "$@" > "$temp"; then
+      rm -f -- "$temp"
+      fail "Could not write the updated project folder list."
+    fi
+  else
+    : > "$temp"
+  fi
+  chmod 600 "$temp"
+  if ! mv -f -- "$temp" "$SOURCES_FILE"; then
+    rm -f -- "$temp"
+    fail "Could not publish the updated project folder list."
+  fi
+}
+
 add_source() {
   secure_layout
   open_input
   local entered normalized current
   ask_line "Enter a project folder inside your Arch home (example: ~/Projects/Game): " entered
   normalized="$(normalize_source "$entered")"
-  grep -Fqx -- "$normalized" "$SOURCES_FILE" && fail "That folder is already configured."
-  while IFS= read -r current || [[ -n "$current" ]]; do
+  mapfile -t sources < "$SOURCES_FILE"
+  for current in "${sources[@]}"; do
     [[ -n "$current" ]] || continue
+    [[ "$current" != "$normalized" ]] || fail "That folder is already configured."
     case "$normalized/" in "$current/"*) fail "That folder is already covered by an existing parent source: $current" ;; esac
     case "$current/" in "$normalized/"*) fail "That folder already contains a configured source: $current" ;; esac
-  done < "$SOURCES_FILE"
-  printf '%s\n' "$normalized" >> "$SOURCES_FILE"
-  chmod 600 "$SOURCES_FILE"
+  done
+  sources+=("$normalized")
+  write_sources "${sources[@]}"
   log "Added project folder: $normalized"
 }
 
@@ -226,8 +263,7 @@ remove_source() {
   [[ "$index" =~ ^[0-9]+$ ]] || fail "Enter a valid folder number."
   (( index >= 1 && index <= ${#sources[@]} )) || fail "Folder number is out of range."
   unset 'sources[index-1]'
-  printf '%s\n' "${sources[@]}" > "$SOURCES_FILE"
-  chmod 600 "$SOURCES_FILE"
+  write_sources "${sources[@]}"
   log "Removed the selected folder from future snapshots. Existing snapshots were not deleted."
 }
 
@@ -289,6 +325,17 @@ verify_repository() {
   log "Repository check completed."
 }
 
+prune_retention() {
+  require_repository
+  (
+    exec 9>"$LOCK_FILE"
+    flock -n 9 || fail "Another Project Vault backup or prune operation is already running."
+    log "Applying retention: keep the last 7 daily, 4 weekly, and 3 monthly snapshots."
+    restic_cmd forget --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune
+    log "Retention completed. Snapshots outside the selected policy were removed."
+  )
+}
+
 write_scheduler() {
   local temp
   temp="$(mktemp "$HOME_DIR/.local/bin/project-vault-scheduler.XXXXXX")"
@@ -345,14 +392,8 @@ enable_automatic() {
   write_scheduler
   : > "$AUTO_FLAG"
   chmod 600 "$AUTO_FLAG"
-  export TMUX_TMPDIR="$HOME_DIR/.cache/archmobile/tmux-sockets"
-  mkdir -p "$TMUX_TMPDIR"
-  chmod 700 "$TMUX_TMPDIR"
-  if ! tmux -L archmobile-vault has-session -t archmobile-project-vault-scheduler 2>/dev/null; then
-    tmux -L archmobile-vault new-session -d -s archmobile-project-vault-scheduler "$SCHEDULER"
-  fi
-  log "Automatic snapshots enabled every 30 minutes while the ArchMobile runtime is running."
-  log "The scheduler resumes the next time ArchMobile launches if Android stops Termux."
+  log "Automatic snapshots are enabled every 30 minutes."
+  log "The scheduler starts with the next ArchMobile terminal or desktop session and stops when that session exits."
 }
 
 disable_automatic() {
@@ -366,7 +407,7 @@ show_status() {
   echo "Repository: $REPO"
   [[ -f "$REPO/config" ]] && echo "Encrypted repository: initialized" || echo "Encrypted repository: not initialized"
   [[ -s "$PASSWORD_FILE" ]] && echo "Local password file: present (permissions restricted)" || echo "Local password file: missing"
-  [[ -f "$AUTO_FLAG" ]] && echo "Automatic snapshots: enabled (30-minute interval)" || echo "Automatic snapshots: disabled"
+  [[ -f "$AUTO_FLAG" ]] && echo "Automatic snapshots: enabled (30-minute interval; starts with the next ArchMobile session)" || echo "Automatic snapshots: disabled"
   echo "Configured source folders:"
   if [[ -s "$SOURCES_FILE" ]]; then sed 's/^/  - /' "$SOURCES_FILE"; else echo "  none"; fi
   echo "Exclusion patterns: $EXCLUDES_FILE"
@@ -390,6 +431,7 @@ case "$ACTION" in
   snapshots) list_snapshots ;;
   restore) restore_to_staging ;;
   check) verify_repository ;;
+  prune) prune_retention ;;
   auto-on) enable_automatic ;;
   auto-off) disable_automatic ;;
   status) show_status ;;

@@ -21,11 +21,11 @@ MOCK
 
 cat > "$tmp/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
-if [[ "$1" == "ps" ]]; then
+if [[ "${1:-}" == "ps" ]]; then
   echo "PID CONTAINER"
   exit 0
 fi
-if [[ "$1" == "login" && "$2" == "archmobile" ]]; then
+if [[ "${1:-}" == "login" && "${2:-}" == "archmobile" ]]; then
   shift 5
   /bin/bash -c "$1"
   exit $?
@@ -40,15 +40,9 @@ printf '%s\n' "$*" >> "$PACMAN_LOG"
 case "$1" in
   -Si)
     case "$2" in
-      gimp|inkscape|firefox|krita)
-        arch=aarch64
-        ;;
-      blender|only-x64)
-        arch=x86_64
-        ;;
-      *)
-        exit 1
-        ;;
+      gimp|inkscape|firefox|krita|mesa-demos) arch=aarch64 ;;
+      blender|only-x64) arch=x86_64 ;;
+      *) exit 1 ;;
     esac
     cat <<INFO
 Repository      : extra
@@ -59,11 +53,7 @@ Architecture    : $arch
 INFO
     ;;
   -Q)
-    if [[ "${2:-}" == "gimp" ]]; then
-      echo "gimp 3.2.6-1"
-    else
-      exit 1
-    fi
+    if [[ "${2:-}" == "gimp" ]]; then echo "gimp 3.2.6-1"; else exit 1; fi
     ;;
   -Sgq)
     if [[ "${2:-}" == "xfce4" ]]; then
@@ -76,13 +66,8 @@ INFO
     printf 'extra/firefox 1.2.3-1\n  Mock browser\n'
     printf 'extra/only-x64 1.0-1\n  Mock unsupported package\n'
     ;;
-  -Syu|-Rns)
-    echo "mock transaction accepted"
-    ;;
-  *)
-    echo "unexpected pacman call: $*" >&2
-    exit 90
-    ;;
+  -Syu|-Rns) echo "mock transaction accepted" ;;
+  *) echo "unexpected pacman call: $*" >&2; exit 90 ;;
 esac
 MOCK
 
@@ -90,19 +75,33 @@ chmod +x "$tmp/bin/uname" "$tmp/bin/proot-distro" "$tmp/bin/pacman"
 export PATH="$tmp/bin:$PATH"
 
 ARCHMOBILE_ACTION=list ARCHMOBILE_STORE_VALUE=graphics bash "$script" > "$tmp/list.txt"
-grep -Fq $'APP\tgraphics\tgimp\tGIMP\tinstalled\t3.2.6-1' "$tmp/list.txt"
-grep -Fq $'APP\tgraphics\tblender\tBlender\tunsupported' "$tmp/list.txt"
+grep -Fq "$(printf 'APP\tgraphics\tgimp\tGIMP\tinstalled\t3.2.6-1')" "$tmp/list.txt"
+grep -Fq "$(printf 'APP\tgraphics\tblender\tBlender\tunsupported')" "$tmp/list.txt"
+grep -Fq 'Mock package description' "$tmp/list.txt"
+
+ARCHMOBILE_ACTION=list ARCHMOBILE_STORE_VALUE=development bash "$script" > "$tmp/development.txt"
+grep -Fq "$(printf 'APP\tdevelopment\tcmake\tCMake')" "$tmp/development.txt"
+grep -Fq "$(printf 'APP\tdevelopment\tgo\tGo')" "$tmp/development.txt"
+grep -Fq "$(printf 'APP\tdevelopment\tclang\tClang')" "$tmp/development.txt"
+
+ARCHMOBILE_ACTION=list ARCHMOBILE_STORE_VALUE=media bash "$script" > "$tmp/media.txt"
+grep -Fq "$(printf 'APP\tmedia\tffmpeg\tFFmpeg')" "$tmp/media.txt"
+grep -Fq "$(printf 'APP\tmedia\tobs-studio\tOBS Studio')" "$tmp/media.txt"
+
+ARCHMOBILE_ACTION=list ARCHMOBILE_STORE_VALUE=terminal bash "$script" > "$tmp/terminal.txt"
+grep -Fq "$(printf 'APP\tterminal\tmesa-demos\tMesa Demos\tavailable')" "$tmp/terminal.txt"
 
 ARCHMOBILE_ACTION=installed bash "$script" > "$tmp/installed.txt"
-grep -Fq $'APP\tgraphics\tgimp\tGIMP\tinstalled' "$tmp/installed.txt"
-! grep -Fq $'APP\tgraphics\tinkscape' "$tmp/installed.txt"
+grep -Fq "$(printf 'APP\tgraphics\tgimp\tGIMP\tinstalled')" "$tmp/installed.txt"
+! grep -Fq "$(printf 'APP\tgraphics\tinkscape')" "$tmp/installed.txt"
 
 ARCHMOBILE_ACTION=search ARCHMOBILE_STORE_VALUE=firefox bash "$script" > "$tmp/search.txt"
-grep -Fq $'APP\trepository-search\tfirefox\tfirefox\tavailable' "$tmp/search.txt"
-grep -Fq $'APP\trepository-search\tonly-x64\tonly-x64\tunsupported' "$tmp/search.txt"
+grep -Fq "$(printf 'APP\trepository-search\tfirefox\tfirefox\tavailable')" "$tmp/search.txt"
+grep -Fq "$(printf 'APP\trepository-search\tonly-x64\tonly-x64\tunsupported')" "$tmp/search.txt"
 
 ARCHMOBILE_ACTION=install ARCHMOBILE_STORE_VALUE=gimp bash "$script" > "$tmp/install.txt"
 grep -Fq -- '-Syu --needed gimp' "$PACMAN_LOG"
+! grep -Fq -- '--noconfirm' "$PACMAN_LOG"
 ! grep -Eq -- '(^| )-Sy( |$)' "$PACMAN_LOG"
 
 ARCHMOBILE_ACTION=remove ARCHMOBILE_STORE_VALUE=gimp bash "$script" > "$tmp/remove.txt"
@@ -120,4 +119,4 @@ fi
 ARCHMOBILE_ACTION=install ARCHMOBILE_STORE_VALUE=xfce4 bash "$script" > "$tmp/group.txt"
 grep -Fq -- '-Syu --needed xfce4' "$PACMAN_LOG"
 
-echo "Arch App Store architecture filtering and package transaction tests passed."
+echo "Arch App Store architecture filtering, Mesa Demos catalog and transaction safety tests passed."

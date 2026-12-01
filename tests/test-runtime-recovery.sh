@@ -7,7 +7,8 @@ trap 'rm -rf "$tmp"' EXIT
 export PREFIX="$tmp/prefix" HOME="$tmp/home"
 export ARCHMOBILE_STATE_DIR="$tmp/state" ARCHMOBILE_LOG_DIR="$tmp/logs"
 export ARCHMOBILE_ROOTFS="$tmp/rootfs" ARCHMOBILE_STAGING_ROOT="$tmp/staging" MOCK_GUEST_MARKER="$tmp/guest-marker"
-mkdir -p "$PREFIX/bin" "$HOME" "$ARCHMOBILE_STATE_DIR" "$ARCHMOBILE_LOG_DIR" "$ARCHMOBILE_ROOTFS" "$ARCHMOBILE_STAGING_ROOT"
+export ARCHMOBILE_DOWNLOAD_DIR="$tmp/downloads/ArchMobile"
+mkdir -p "$PREFIX/bin" "$HOME" "$ARCHMOBILE_STATE_DIR" "$ARCHMOBILE_LOG_DIR" "$ARCHMOBILE_ROOTFS" "$ARCHMOBILE_STAGING_ROOT" "$ARCHMOBILE_DOWNLOAD_DIR"
 printf "keep user data\n" > "$ARCHMOBILE_ROOTFS/user-data"
 cat > "$PREFIX/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
@@ -47,9 +48,21 @@ grep -q 'First-boot marker: missing' "$tmp/inspect.log"
 ARCHMOBILE_ACTION=repair-first-boot MOCK_MARKER=0 bash "$script" > "$tmp/repair.log"
 grep -q 'without replacing the rootfs' "$tmp/repair.log"
 [[ -s "$MOCK_GUEST_MARKER" ]]
+archive="$ARCHMOBILE_DOWNLOAD_DIR/ArchLinuxARM-aarch64-latest.tar.gz"
+checksum="$archive.sha256"
+printf 'stale rootfs archive\n' > "$archive"
+printf 'stale checksum\n' > "$checksum"
+touch -d '2 days ago' "$archive" "$checksum"
 ARCHMOBILE_ACTION=clean-stale-downloads bash "$script" > "$tmp/clean.log"
 [[ -d "$ARCHMOBILE_STAGING_ROOT/archmobile-rootfs.recent" ]]
 [[ ! -e "$ARCHMOBILE_STAGING_ROOT/archmobile-rootfs.old" ]]
+[[ ! -e "$archive" && ! -e "$checksum" ]]
+grep -q 'Removing abandoned rootfs download older than 24 hours' "$tmp/clean.log"
+printf 'recent rootfs archive\n' > "$archive"
+printf 'recent checksum\n' > "$checksum"
+ARCHMOBILE_ACTION=clean-stale-downloads bash "$script" > "$tmp/clean-recent.log"
+[[ -s "$archive" && -s "$checksum" ]]
+grep -q 'Keeping recent rootfs download' "$tmp/clean-recent.log"
 [[ -d "$ARCHMOBILE_ROOTFS" ]]
 grep -q 'keep user data' "$ARCHMOBILE_ROOTFS/user-data"
 if ARCHMOBILE_ACTION=repair-first-boot MOCK_CORE_BROKEN=1 bash "$script" > "$tmp/broken.log" 2>&1; then

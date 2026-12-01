@@ -56,6 +56,7 @@ terminal|Fastfetch|fastfetch|System information display|package
 terminal|fzf|fzf|Command-line fuzzy finder|package
 terminal|bat|bat|Syntax-highlighted cat replacement|package
 terminal|nnn|nnn|Terminal file manager|package
+terminal|Mesa Demos|mesa-demos|OpenGL demo programs and renderer verification tools|package
 desktop|XFCE Desktop|xfce4|Lightweight desktop environment package group|group
 desktop|LXQt Desktop|lxqt|Lightweight Qt desktop environment package group|group
 desktop|MATE Desktop|mate|Traditional desktop environment package group|group
@@ -64,6 +65,45 @@ fonts|Noto Fonts|noto-fonts|Unicode font family|package
 fonts|DejaVu Fonts|ttf-dejavu|General-purpose font family|package
 fonts|Liberation Fonts|ttf-liberation|Metric-compatible font family|package
 fonts|Orca Screen Reader|orca|Screen reader for supported desktop accessibility stacks|package
+office|AbiWord|abiword|Lightweight word processor|package
+office|Gnumeric|gnumeric|Spreadsheet application|package
+office|Evince|evince|Document and PDF viewer|package
+graphics|Darktable|darktable|Photography workflow and RAW image editor|package
+graphics|RawTherapee|rawtherapee|RAW photo processing|package
+graphics|ImageMagick|imagemagick|Command-line image processing tools|package
+graphics|Feh|feh|Lightweight image viewer|package
+media|FFmpeg|ffmpeg|Audio and video conversion toolkit|package
+media|OBS Studio|obs-studio|Screen recording and live streaming|package
+media|HandBrake|handbrake|Video transcoder|package
+internet|Thunderbird|thunderbird|Email and calendar client|package
+internet|Transmission GTK|transmission-gtk|BitTorrent client|package
+internet|FileZilla|filezilla|FTP, FTPS and SFTP client|package
+internet|Aria2|aria2|Multi-protocol command-line downloader|package
+development|CMake|cmake|Cross-platform build system|package
+development|Clang|clang|LLVM C and C++ compiler|package
+development|Go|go|Go programming language toolchain|package
+development|OpenJDK|jdk-openjdk|Java development kit|package
+development|Ruby|ruby|Ruby programming language|package
+development|GDB|gdb|GNU debugger|package
+development|Meson|meson|Build system for software projects|package
+development|Ninja|ninja|Small fast build system|package
+development|SQLite|sqlite|Embedded SQL database engine|package
+files|Midnight Commander|mc|Dual-pane terminal file manager|package
+files|Ranger|ranger|Console file manager with preview support|package
+files|Yazi|yazi|Terminal file manager with asynchronous previews|package
+files|Tree|tree|Directory tree listing tool|package
+files|Rsync|rsync|File synchronization utility|package
+files|Zip|zip|ZIP archive utility|package
+files|Unzip|unzip|ZIP extraction utility|package
+terminal|Zsh|zsh|Interactive shell with advanced completion|package
+terminal|Fish|fish|Friendly interactive shell|package
+terminal|Ripgrep|ripgrep|Fast recursive text search|package
+terminal|fd|fd|Simple fast alternative to find|package
+terminal|jq|jq|Command-line JSON processor|package
+terminal|ncdu|ncdu|Interactive disk usage browser|package
+terminal|GNU Screen|screen|Terminal multiplexer|package
+fonts|Noto Emoji|noto-fonts-emoji|Color emoji font family|package
+fonts|Noto CJK|noto-fonts-cjk|CJK font family|package
 CATALOG
 }
 

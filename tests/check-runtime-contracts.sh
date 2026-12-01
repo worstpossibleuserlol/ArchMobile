@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+trap 'status=$?; printf "Runtime contract assertion failed at line %s (exit %s)\\n" "$LINENO" "$status" >&2' ERR
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scripts="$root/app/src/main/assets/scripts"
-required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh)
+required_files=(79-prepare-archmobile.sh 80-start-archmobile.sh 81-install-x86_64-arch.sh 82-open-x86_64-arch.sh 85-install-linux-tools.sh 86-open-file-manager.sh 89-stop-archmobile.sh 90-build-box64.sh 90-runtime-diagnostics.sh 91-runtime-center.sh 92-desktop-center.sh 93-compatibility-center.sh 94-performance-center.sh 95-install-app-profiles.sh 96-runtime-recovery.sh 97-workspace-checkpoints.sh 98-project-vault.sh 99-arch-app-store.sh 100-gpu-center.sh 101-mobile-workspace.sh 102-linux-workspace.sh 103-termux-access-setup.sh 104-download-arch-rootfs.sh)
 for file in "${required_files[@]}"; do
   [[ -s "$scripts/$file" ]] || { echo "Missing runtime script: $file" >&2; exit 1; }
 done
@@ -47,13 +48,54 @@ grep -Fq '691a8304aeee112e3038828939a55b8af534073b' "$scripts/90-build-box64.sh"
 grep -Fq -- '-DBAD_SIGNAL=ON' "$scripts/90-build-box64.sh"
 grep -Fq 'box64 ./program' "$scripts/90-build-box64.sh"
 grep -Fq 'nnn btop fastfetch fzf bat' "$scripts/85-install-linux-tools.sh"
+grep -Fq 'pacman -Si "$package"' "$scripts/85-install-linux-tools.sh"
+grep -Fq 'pacman -Syu --needed' "$scripts/85-install-linux-tools.sh"
+grep -Fq 'for manager in thunar pcmanfm' "$scripts/86-open-file-manager.sh"
 grep -Fq 'exec nnn' "$scripts/86-open-file-manager.sh"
+grep -Fq 'file_manager(){' "$scripts/92-desktop-center.sh"
+grep -Fq 'pcmanfm' "$scripts/92-desktop-center.sh"
+grep -Fq 'ARCHMOBILE_PM_BIN' "$scripts/92-desktop-center.sh"
+if grep -R -nE 'pacman .*--noconfirm' "$scripts"; then
+  echo "A runtime script still bypasses Pacman transaction review." >&2
+  exit 1
+fi
+grep -Fq 'interactive command in Termux.' "$activity"
+[[ -s "$root/tests/test-linux-tools.sh" ]]
+[[ -s "$root/tests/test-file-manager.sh" ]]
+[[ -s "$root/tests/test-desktop-file-manager.sh" ]]
+[[ -s "$root/tests/test-gpu-center.sh" ]]
+[[ -s "$root/tests/test-mobile-workspace.sh" ]]
+[[ -s "$root/tests/test-linux-workspace.sh" ]]
+[[ -s "$root/tests/test-permission-setup.sh" ]]
+grep -Fq "showPermissionsMenu" "$activity"
+grep -Fq "openTermuxOverlaySettings" "$activity"
+grep -Fq "103-termux-access-setup.sh" "$activity"
+grep -Fq "termux-storage-setup" "$activity"
+grep -Fq "storage-required" "$prep"
+grep -Fq "rootfs-required" "$prep"
+grep -Fq '104-download-arch-rootfs.sh' "$activity"
+grep -Fq 'rootfs-download' "$activity"
+grep -Fq "showLinuxWorkspaceMenu" "$activity"
+grep -Fq "102-linux-workspace.sh" "$activity"
+grep -Fq "install-cli" "$scripts/102-linux-workspace.sh"
+grep -Fq "install-desktop" "$scripts/102-linux-workspace.sh"
+grep -Fq 'virgl_test_server_android' "$scripts/100-gpu-center.sh"
+grep -Fq 'GALLIUM_DRIVER=virpipe' "$scripts/100-gpu-center.sh"
+grep -Fq 'process_starttime' "$scripts/100-gpu-center.sh"
+grep -Fq 'xfconf-query' "$scripts/101-mobile-workspace.sh"
+grep -Fq 'xfconf-before.tsv' "$scripts/101-mobile-workspace.sh"
+grep -Fq 'showGpuMenu' "$activity"
+grep -Fq '101-mobile-workspace.sh' "$activity"
+grep -Fq '100-gpu-center.sh' "$activity"
 
 runtime="$scripts/91-runtime-center.sh"
 desktop="$scripts/92-desktop-center.sh"
 compat="$scripts/93-compatibility-center.sh"
 performance="$scripts/94-performance-center.sh"
 profiles="$scripts/95-install-app-profiles.sh"
+grep -Fq 'ensure_profile_dir' "$profiles"
+grep -Fq '! -L "$profile"' "$profiles"
+[[ -s "$root/tests/test-app-profiles.sh" ]]
 grep -Fq 'proot-distro backup' "$runtime"
 grep -Fq 'proot-distro restore' "$runtime"
 grep -Fq 'clear-cache --orphan' "$runtime"
@@ -109,10 +151,14 @@ grep -Fq '1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef' "$va
 grep -Fq 'RESTIC_PASSWORD_FILE' "$vault"
 grep -Fq 'flock -n 9' "$vault"
 grep -Fq 'restic_cmd restore "$snapshot" --target "$target" --include "$normalized"' "$vault"
-grep -Fq 'Automatic snapshots enabled every 30 minutes' "$vault"
-grep -Fq 'archmobile-vault' "$vault"
-grep -Fq 'start_project_vault_scheduler' "$start"
-grep -Fq 'project-vault-scheduler' "$start"
+grep -Fq 'Automatic snapshots are enabled every 30 minutes' "$vault"
+grep -Fq 'RESTORE_INTERVAL=1800' "$vault"
+grep -Fq 'archmobile-vault' "$start"
+grep -Fq 'GUEST_SESSION_WRAPPER=' "$start"
+grep -Fq 'tmux -L archmobile-vault new-session -d -s archmobile-project-vault-scheduler' "$start"
+grep -Fq 'exec /bin/bash -lc "$1"' "$start"
+grep -Fq 'GUEST_SESSION_WRAPPER" archmobile-session' "$start"
+! grep -Fq 'start_project_vault_scheduler' "$start"
 grep -Fq 'showProjectVaultMenu' "$activity"
 grep -Fq '98-project-vault.sh' "$activity"
 [[ -s "$root/tests/test-project-vault.sh" ]]
@@ -126,10 +172,11 @@ grep -Fq 'showArchAppStoreMenu' "$activity"
 grep -Fq '99-arch-app-store.sh' "$activity"
 [[ -s "$root/tests/test-arch-app-store.sh" ]]
 
-# Verify the packaged rootfs manifest is read from the rootfs asset namespace,
-# not the scripts namespace used by the script reader.
-grep -Fq 'readRootfsAsset("manifest.sha256")' "$activity"
-grep -Fq 'getAssets().open("rootfs/" + name)' "$activity"
+# The Android app downloads the signed ARM64 rootfs at runtime; it is not bundled.
+grep -Fq 'dispatchScript("104-download-arch-rootfs.sh", "rootfs-download", true)' "$activity"
+grep -Fq 'SIGNING_KEY=' "$scripts/104-download-arch-rootfs.sh"
+grep -Fq 'gpg --homedir "$GPG_HOME" --batch --verify' "$scripts/104-download-arch-rootfs.sh"
+! grep -Fq 'getAssets().open("rootfs/"' "$activity"
 grep -Fq 'R.raw.archmobile_loading' "$activity"
 grep -Fq 'addLottieOnCompositionLoadedListener' "$activity"
 grep -Fq 'android:icon="@mipmap/ic_archmobile"' "$manifest"
@@ -137,11 +184,16 @@ grep -Fq 'android:icon="@mipmap/ic_archmobile"' "$manifest"
 [[ -s "$root/app/src/main/res/drawable/ic_archmobile_user_foreground.xml" ]]
 [[ -s "$root/app/src/main/res/mipmap-anydpi-v26/ic_archmobile.xml" ]]
 [[ -s "$root/third_party/licenses/LoadingOverlay-Apache-2.0.txt" ]]
+[[ -s "$root/third_party/licenses/MaliAcceleration-MIT.txt" ]]
 
-grep -Fq 'prepareBundledRootfs' "$activity"
-grep -Fq 'MediaStore.Downloads.EXTERNAL_CONTENT_URI' "$activity"
+grep -Fq 'downloadArchRootfs' "$activity"
+grep -Fq '104-download-arch-rootfs.sh' "$activity"
 grep -Fq 'ROOTFS_IMPORTED_KEY' "$activity"
-grep -Fq 'The bundled base system is already imported' "$activity"
+! grep -Fq 'getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)' "$activity"
+grep -Fq 'dispatchScript("79-prepare-archmobile.sh", "prepare", true)' "$activity"
+grep -Fq 'downloadArchRootfs();' "$activity"
+grep -Fq 'exitCode == 25' "$activity"
+grep -Fq 'exitCode == 26' "$activity"
 [[ -s "$root/tests/test-bundled-rootfs.sh" ]]
 
 echo "ArchMobile runtime integration contracts passed."
