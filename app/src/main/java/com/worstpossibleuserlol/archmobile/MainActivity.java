@@ -1561,8 +1561,6 @@ public final class MainActivity extends Activity {
     }
 
     private void startInteractiveScript(String asset, String task) {
-        token = UUID.randomUUID().toString().replace("-", "");
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
         setLoading(true);
         setStatus("Opening " + task.replace('-', ' ') + "…", "Starting the optional Linux environment.");
         dispatchScript(asset, task, false, false, null);
