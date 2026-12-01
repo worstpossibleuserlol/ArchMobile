@@ -123,6 +123,7 @@ mkdir -p "$bad_home/ArchMobileBackups" "$bad_tree/archmobile/rootfs"
 printf 'rootfs marker\n' > "$bad_tree/archmobile/rootfs/marker"
 printf 'must not escape\n' > "$bad_tree/outside"
 bad_archive="$bad_home/ArchMobileBackups/archmobile-2099T000000Z-2.tar.gz"
+: > "$RESTORE_MARKER"
 tar -czf "$bad_archive" -C "$bad_tree" \
   --transform='s#^outside$#archmobile/../outside#' \
   outside archmobile/rootfs/marker
