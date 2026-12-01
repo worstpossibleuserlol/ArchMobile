@@ -308,6 +308,8 @@ public final class MainActivity extends Activity {
             return;
         }
         if (checkSelfPermission(RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            showFailure("Termux permission required",
+                    "ArchMobile needs permission to run commands in Termux. Approve the Android permission request, or tap Open ArchMobile permissions and allow “Run commands in Termux environment”, then tap Retry.");
             requestTermuxPermission();
             return;
         }
