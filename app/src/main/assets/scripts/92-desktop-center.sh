@@ -62,15 +62,25 @@ clipboard(){
   /system/bin/pm path com.termux.api >/dev/null 2>&1 || echo "Install matching Termux:API Android companion app to enable clipboard commands."
   proot-distro login "$NAME" -- /bin/bash -lc '
 set -Eeuo pipefail
-cat > /usr/local/bin/archmobile-clipboard-paste <<'"'"'EOF'"'"'
+paste_target=/usr/local/bin/archmobile-clipboard-paste
+copy_target=/usr/local/bin/archmobile-clipboard-copy
+[[ ! -L "$paste_target" && ! -L "$copy_target" ]] || {
+  echo "Refusing to replace symlinked clipboard helpers." >&2
+  exit 1
+}
+paste_temp="$(mktemp /usr/local/bin/.archmobile-clipboard-paste.XXXXXX)"
+copy_temp="$(mktemp /usr/local/bin/.archmobile-clipboard-copy.XXXXXX)"
+cat > "$paste_temp" <<'"'"'EOF'"'"'
 #!/usr/bin/env bash
 exec /data/data/com.termux/files/usr/bin/termux-clipboard-get "$@"
 EOF
-cat > /usr/local/bin/archmobile-clipboard-copy <<'"'"'EOF'"'"'
+cat > "$copy_temp" <<'"'"'EOF'"'"'
 #!/usr/bin/env bash
 exec /data/data/com.termux/files/usr/bin/termux-clipboard-set "$@"
 EOF
-chmod 0755 /usr/local/bin/archmobile-clipboard-paste /usr/local/bin/archmobile-clipboard-copy
+chmod 0755 "$paste_temp" "$copy_temp"
+mv -f -- "$paste_temp" "$paste_target"
+mv -f -- "$copy_temp" "$copy_target"
 '
   echo "Installed explicit clipboard helpers. Continuous X11 clipboard synchronization is not provided."
 }
