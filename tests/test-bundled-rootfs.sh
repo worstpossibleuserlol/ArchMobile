@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+trap 'status=$?; printf "Bundled rootfs test failed at line %s (exit %s)\\n" "$LINENO" "$status" >&2' ERR
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="$root/app/src/main/assets/scripts/79-prepare-archmobile.sh"
 tmp="$(mktemp -d)"
@@ -48,6 +49,7 @@ set -e
   exit 1
 }
 grep -Fq 'termux-setup-storage' "$tmp/no-storage.out"
+mv "$HOME/storage/shared.off" "$HOME/storage/shared"
 # Existing-but-unreadable staged files are a storage-permission problem, not a missing-rootfs case.
 printf 'mock-rootfs-archive\n' | gzip -c > "$ARCHIVE"
 printf 'mock-checksum\n' > "$CHECKSUM"
@@ -64,7 +66,7 @@ chmod 600 "$ARCHIVE" "$CHECKSUM"
 }
 grep -Fq 'cannot read the staged Linux archive' "$tmp/unreadable.out"
 rm -f "$ARCHIVE" "$CHECKSUM"
-mv "$HOME/storage/shared.off" "$HOME/storage/shared"
+
 set +e
 bash "$script" >"$tmp/no-archive.out" 2>&1
 no_archive_status=$?
