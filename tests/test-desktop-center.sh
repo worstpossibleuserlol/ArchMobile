@@ -32,4 +32,40 @@ fi
 [[ ! -e "$outside_home/archmobile/desktop.conf" ]]
 grep -q 'must remain inside Termux HOME' "$tmp/escape.log"
 
-echo "ArchMobile Desktop Center settings safety tests passed."
+# Clipboard setup must stop before guest writes when the Android companion is missing.
+mkdir -p "$tmp/clipboard-bin"
+cat > "$tmp/clipboard-bin/proot-distro" <<'MOCK'
+#!/usr/bin/env bash
+case "$1" in
+  list) echo archmobile ;;
+  login) echo "unexpected guest modification" >> "$PROOT_LOGIN_LOG"; exit 0 ;;
+  *) exit 2 ;;
+esac
+MOCK
+cat > "$tmp/clipboard-bin/pkg" <<'MOCK'
+#!/usr/bin/env bash
+exit 0
+MOCK
+cat > "$tmp/clipboard-bin/termux-clipboard-get" <<'MOCK'
+#!/usr/bin/env bash
+exit 0
+MOCK
+cat > "$tmp/clipboard-bin/termux-clipboard-set" <<'MOCK'
+#!/usr/bin/env bash
+exit 0
+MOCK
+cat > "$tmp/clipboard-bin/pm-missing" <<'MOCK'
+#!/usr/bin/env bash
+exit 1
+MOCK
+chmod +x "$tmp/clipboard-bin/"*
+export PROOT_LOGIN_LOG="$tmp/proot-login.log"
+if PATH="$tmp/clipboard-bin:/usr/bin:/bin" ARCHMOBILE_PM_BIN="$tmp/clipboard-bin/pm-missing" \
+    ARCHMOBILE_ACTION=clipboard bash "$script" > "$tmp/clipboard-missing.log" 2>&1; then
+  echo "Desktop Center unexpectedly installed clipboard wrappers without the Termux:API app" >&2
+  exit 1
+fi
+grep -q 'Install the matching Termux:API Android companion app' "$tmp/clipboard-missing.log"
+[[ ! -s "$PROOT_LOGIN_LOG" ]]
+
+echo "ArchMobile Desktop Center settings and clipboard preflight tests passed."
