@@ -6,7 +6,10 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" PREFIX="$tmp/prefix" MOCK_ROOT="$tmp/fakeroot"
 export RESTORE_MARKER="$tmp/restored" CACHE_MARKER="$tmp/cache-cleaned"
-mkdir -p "$HOME" "$PREFIX/tmp" "$PREFIX/var/lib/archmobile" "$PREFIX/var/lib/proot-distro/containers/archmobile/rootfs" "$PREFIX/var/log/archmobile" "$tmp/bin"
+mkdir -p "$HOME" "$PREFIX/tmp" "$PREFIX/var/lib/archmobile" \
+  "$PREFIX/var/lib/proot-distro/containers/archmobile/rootfs" \
+  "$PREFIX/var/log/archmobile" "$tmp/bin"
+
 cat > "$tmp/bin/proot-distro" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -24,6 +27,10 @@ case "$1" in
       if [[ "$1" == "--output" ]]; then out="$2"; shift 2; else shift; fi
     done
     [[ -n "$out" ]]
+    if [[ "${MOCK_BACKUP_FAIL:-0}" == 1 ]]; then
+      printf 'partial backup\n' > "$out"
+      exit 1
+    fi
     mkdir -p "$MOCK_ROOT/archmobile/rootfs"
     printf 'mock rootfs\n' > "$MOCK_ROOT/archmobile/rootfs/marker"
     tar -czf "$out" -C "$MOCK_ROOT" archmobile
@@ -44,53 +51,39 @@ MOCK
 chmod +x "$tmp/bin/proot-distro"
 export PATH="$tmp/bin:$PATH"
 printf 'rootfs marker\n' > "$PREFIX/var/lib/proot-distro/containers/archmobile/rootfs/marker"
+
+# A successful backup is verified and published under its final filename.
 ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/backup.log"
 backup="$(find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-20*.tar.gz' | head -n1)"
 [[ -s "$backup" ]]
 gzip -t "$backup"
-tar -tzf "$backup" | grep -q '^archmobile/rootfs/markerARCHMOBILE_ACTION=restore bash "$script" > "$tmp/restore.log"
-[[ -s "$RESTORE_MARKER" ]]
-grep -q 'archmobile-before-restore-' "$tmp/restore.log"
-find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-before-restore-*.tar.gz' | grep -q .
-export MOCK_ACTIVE=1
-if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/blocked.log" 2>&1; then
-  echo "backup unexpectedly ran during an active session" >&2
+tar -tzf "$backup" | grep -q '^archmobile/rootfs/marker$'
+
+# A failed backup must remove its partial temporary file and preserve the valid latest backup.
+if ARCHMOBILE_ACTION=backup MOCK_BACKUP_FAIL=1 bash "$script" > "$tmp/backup-failed.log" 2>&1; then
+  echo "backup unexpectedly succeeded when PRoot-Distro was forced to fail" >&2
   exit 1
 fi
-grep -q 'session is active' "$tmp/blocked.log"
-unset MOCK_ACTIVE
-ARCHMOBILE_ACTION=cleanup bash "$script" > "$tmp/cleanup.log"
-[[ -s "$CACHE_MARKER" ]]
-grep -q '^cleaned$' "$CACHE_MARKER"
-echo "ArchMobile Runtime Center safety tests passed."
+grep -q 'incomplete temporary archive was removed' "$tmp/backup-failed.log"
+! find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name '*.partial.tar.gz' | grep -q .
+[[ "$(find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-20*.tar.gz' | wc -l)" -eq 1 ]]
 
-
+# Export takes maintenance locks and verifies both source and copied archive.
 mkdir -p "$HOME/storage/shared"
 ARCHMOBILE_ACTION=export bash "$script" > "$tmp/export.log"
 exported="$HOME/storage/shared/Download/ArchMobileBackups/$(basename "$backup")"
 [[ -s "$exported" ]]
 gzip -t "$exported"
-tar -tzf "$exported" | grep -q '^archmobile/rootfs/markerARCHMOBILE_ACTION=restore bash "$script" > "$tmp/restore.log"
-[[ -s "$RESTORE_MARKER" ]]
-grep -q 'archmobile-before-restore-' "$tmp/restore.log"
-find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-before-restore-*.tar.gz' | grep -q .
-export MOCK_ACTIVE=1
-if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/blocked.log" 2>&1; then
-  echo "backup unexpectedly ran during an active session" >&2
-  exit 1
-fi
-grep -q 'session is active' "$tmp/blocked.log"
-unset MOCK_ACTIVE
-ARCHMOBILE_ACTION=cleanup bash "$script" > "$tmp/cleanup.log"
-[[ -s "$CACHE_MARKER" ]]
-grep -q '^cleaned$' "$CACHE_MARKER"
-echo "ArchMobile Runtime Center safety tests passed."
-
+tar -tzf "$exported" | grep -q '^archmobile/rootfs/marker$'
 grep -q 'Exported and verified backup' "$tmp/export.log"
+
+# Restore makes a safety backup before replacing the guest.
 ARCHMOBILE_ACTION=restore bash "$script" > "$tmp/restore.log"
 [[ -s "$RESTORE_MARKER" ]]
 grep -q 'archmobile-before-restore-' "$tmp/restore.log"
 find "$HOME/ArchMobileBackups" -maxdepth 1 -type f -name 'archmobile-before-restore-*.tar.gz' | grep -q .
+
+# Maintenance is blocked while the ArchMobile session is active.
 export MOCK_ACTIVE=1
 if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/blocked.log" 2>&1; then
   echo "backup unexpectedly ran during an active session" >&2
@@ -98,6 +91,8 @@ if ARCHMOBILE_ACTION=backup bash "$script" > "$tmp/blocked.log" 2>&1; then
 fi
 grep -q 'session is active' "$tmp/blocked.log"
 unset MOCK_ACTIVE
+
+# Cache cleanup only uses the orphan-only PRoot-Distro operation.
 ARCHMOBILE_ACTION=cleanup bash "$script" > "$tmp/cleanup.log"
 [[ -s "$CACHE_MARKER" ]]
 grep -q '^cleaned$' "$CACHE_MARKER"
