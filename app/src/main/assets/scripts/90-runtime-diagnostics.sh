@@ -112,8 +112,8 @@ probe home_writable test -w "$HOME"
 probe sync_db test -d /var/lib/pacman/sync
 probe tmux command -v tmux
 probe workspace_launcher test -x "$HOME/.local/bin/archmobile-workspace-launch"
-probe resurrect bash -c "compgen -G '$HOME/.local/share/archmobile/workspace-plugins/tmux-resurrect-*/resurrect.tmux' >/dev/null"
-probe continuum bash -c "compgen -G '$HOME/.local/share/archmobile/workspace-plugins/tmux-continuum-*/continuum.tmux' >/dev/null"
+probe resurrect bash -c "compgen -G \"$HOME/.local/share/archmobile/workspace-plugins/tmux-resurrect-*/resurrect.tmux\" >/dev/null"
+probe continuum bash -c "compgen -G \"$HOME/.local/share/archmobile/workspace-plugins/tmux-continuum-*/continuum.tmux\" >/dev/null"
 probe restic test -x /usr/local/bin/restic
 probe vault_repo test -s "$HOME/ArchMobileProjectVault/repository/config"
 probe vault_password test -s "$HOME/.config/archmobile/project-vault/password"
