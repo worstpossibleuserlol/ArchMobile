@@ -141,6 +141,66 @@ restore(){
   guest 'set -Eeuo pipefail; test -x /bin/bash; test -x /usr/bin/pacman; test -f /var/lib/archmobile/.initialized; pacman --version >/dev/null'
   say "Restore and essential rootfs validation completed."
 }
+list_backups(){
+  secure_backup_dir
+  echo "=== ArchMobile Linux backups ==="
+  local file mtime size count=0
+  shopt -s nullglob
+  local files=("$BACKUPS"/archmobile-20*.tar.gz "$BACKUPS"/archmobile-before-restore-*.tar.gz)
+  shopt -u nullglob
+  for file in "${files[@]}"; do
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    mtime="$(stat -c %Y -- "$file" 2>/dev/null || echo 0)"
+    size="$(du -h -- "$file" 2>/dev/null | awk 'NR==1 {print $1}')"
+    [[ "$mtime" =~ ^[0-9]+$ ]] || continue
+    printf '%s\t%s\t%s\n' "$mtime" "${size:-unknown}" "$file"
+    count=$((count + 1))
+  done | sort -rn | while IFS=  lock
+  archive="$(latest)"; [[ -n "$archive" ]] || fail "No backup is available."
+  verify_archive "$archive"
+  [[ -d "$HOME/storage/shared" ]] || fail "Run termux-setup-storage in Termux and grant Android storage permission first."
+  [[ ! -L "$HOME/storage/shared/Download" ]] || fail "Refusing to export through a symlinked Downloads directory."
+  dest="$HOME/storage/shared/Download/ArchMobileBackups"
+  [[ ! -L "$dest" ]] || fail "Refusing to export through a symlinked backup export directory."
+  mkdir -p "$dest"
+  target="$dest/$(basename "$archive")"
+  [[ ! -L "$target" ]] || fail "Refusing to overwrite a symlinked exported backup."
+  cp -p "$archive" "$target"
+  verify_archive "$target"
+  say "Exported and verified backup: $target"
+}
+cleanup(){
+  present || fail "ArchMobile rootfs is not installed."; lock
+  say "Cleaning cached packages while preserving installed apps and user files..."
+  guest 'pacman -Sc --noconfirm'
+  if proot-distro clear-cache --help 2>&1 | grep -q -- '--orphan'; then proot-distro clear-cache --orphan
+  else say "PRoot-Distro lacks orphan-only cleanup; host image cache left untouched."; fi
+  find "$PREFIX/tmp" -maxdepth 1 -type d -name 'archmobile-rootfs.*' -mmin +2880 -exec rm -rf -- {} + 2>/dev/null || true
+  say "Safe cache cleanup completed."
+}
+upgrade_host(){ lock; pkg update -y; pkg install -y proot proot-distro; say "Termux PRoot host packages updated."; }
+command -v proot-distro >/dev/null 2>&1 || fail "PRoot-Distro is missing."
+command -v flock >/dev/null 2>&1 || fail "Install util-linux in Termux."
+case "$action" in
+ status) status ;; integrity) integrity ;; update) update_arch ;; repair) repair ;;
+ backup) backup ;; restore) restore ;; export) export_backup ;; cleanup) cleanup ;;
+ upgrade-host) upgrade_host ;; *) fail "Unknown Runtime Center action: $action" ;;
+esac
+\t' read -r mtime size file; do
+    [[ -n "$file" ]] || continue
+    printf '%s  %s  %s\n' "$(date -d "@$mtime" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo unknown-time)" "$size" "$(basename "$file")"
+  done
+  echo "Backup files found: $count"
+  [[ "$count" -gt 0 ]] || echo "Create a full Linux backup from Backup & storage."
+}
+
+verify_latest_backup(){
+  local archive
+  archive="$(latest)" || fail "No verified backup candidate was found in $BACKUPS."
+  verify_archive "$archive"
+  say "Latest backup archive passed gzip and member-path validation: $(basename "$archive")"
+}
+
 export_backup(){
   lock
   archive="$(latest)"; [[ -n "$archive" ]] || fail "No backup is available."
