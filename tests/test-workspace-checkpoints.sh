@@ -125,4 +125,16 @@ if ARCHMOBILE_ACTION=save bash "$script" > "$tmp/no-session.log" 2>&1; then
   exit 1
 fi
 grep -q 'No tmux workspace is running' "$tmp/no-session.log"
+# Managed Workspace directories must not escape HOME through a symlinked parent.
+escape_home="$tmp/escape-home"
+outside_home="$tmp/outside-home"
+mkdir -p "$escape_home" "$outside_home"
+ln -s "$outside_home" "$escape_home/.config"
+if HOME="$escape_home" ARCHMOBILE_ACTION=install bash "$script" > "$tmp/symlink-parent.log" 2>&1; then
+  echo "Workspace installer unexpectedly followed a symlinked ~/.config parent" >&2
+  exit 1
+fi
+[[ ! -e "$outside_home/archmobile" ]]
+grep -q 'must resolve inside the Arch Linux home directory' "$tmp/symlink-parent.log"
+
 echo "ArchMobile Workspace Checkpoint tests passed."
