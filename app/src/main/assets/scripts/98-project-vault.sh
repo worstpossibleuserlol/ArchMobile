@@ -52,9 +52,15 @@ ask_secret() {
 }
 
 secure_layout() {
+  # Reject symlinked managed paths before mkdir/chmod/redirection can follow them.
+  [[ ! -L "$CONFIG_DIR" && ! -L "$VAULT_ROOT" && ! -L "$RESTORE_ROOT" ]] \
+    || fail "Project Vault directories must not be symlinks."
   mkdir -p "$CONFIG_DIR" "$VAULT_ROOT" "$RESTORE_ROOT" "$HOME_DIR/.local/bin" "$HOME_DIR/.cache/archmobile"
+  for managed_path in "$SOURCES_FILE" "$EXCLUDES_FILE" "$PASSWORD_FILE" "$AUTO_FLAG" \
+      "$LOCK_FILE" "$SCHEDULER" "$REPO" "$REPO/config"; do
+    [[ ! -L "$managed_path" ]] || fail "Project Vault managed path must not be a symlink: $managed_path"
+  done
   chmod 700 "$CONFIG_DIR" "$VAULT_ROOT" "$RESTORE_ROOT" "$HOME_DIR/.cache/archmobile"
-  [[ ! -L "$CONFIG_DIR" && ! -L "$VAULT_ROOT" ]] || fail "Project Vault paths must not be symlinks."
   if [[ ! -e "$SOURCES_FILE" ]]; then
     : > "$SOURCES_FILE"
     chmod 600 "$SOURCES_FILE"
@@ -77,7 +83,6 @@ secure_layout() {
 EXCLUDES
     chmod 600 "$EXCLUDES_FILE"
   fi
-  [[ ! -L "$SOURCES_FILE" && ! -L "$EXCLUDES_FILE" ]] || fail "Project Vault configuration files must not be symlinks."
   chmod 600 "$SOURCES_FILE" "$EXCLUDES_FILE"
 }
 
