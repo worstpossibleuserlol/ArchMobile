@@ -13,14 +13,61 @@ lock(){
   [[ -z "$(sessions || true)" ]] || fail "A Linux session is active. Close it before maintenance."
 }
 guest(){ proot-distro login "$NAME" -- /bin/bash -lc "$1"; }
-latest(){ ls -1t "$BACKUPS"/archmobile-20*.tar.gz 2>/dev/null | head -n1 || true; }
+secure_backup_dir(){
+  local home_real backup_real
+  home_real="$(realpath -e -- "$HOME")" || fail "Could not resolve Termux HOME."
+  [[ ! -L "$BACKUPS" ]] || fail "Refusing to use a symlinked ArchMobile backup directory."
+  [[ ! -e "$BACKUPS" || -d "$BACKUPS" ]] || fail "ArchMobile backup path exists but is not a directory."
+  backup_real="$(realpath -m -- "$BACKUPS")" || fail "Could not resolve the ArchMobile backup directory."
+  case "$backup_real" in
+    "$home_real"/*) ;;
+    *) fail "ArchMobile backups must remain inside Termux HOME." ;;
+  esac
+}
+latest(){
+  secure_backup_dir
+  local file newest="" newest_time=0 mtime
+  shopt -s nullglob
+  for file in "$BACKUPS"/archmobile-20*.tar.gz; do
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    mtime="$(stat -c %Y -- "$file" 2>/dev/null || echo 0)"
+    [[ "$mtime" =~ ^[0-9]+$ ]] || continue
+    if (( mtime >= newest_time )); then
+      newest_time="$mtime"
+      newest="$file"
+    fi
+  done
+  shopt -u nullglob
+  [[ -n "$newest" ]] || return 1
+  printf '%s' "$newest"
+}
 verify_archive(){
-  local list; [[ -s "$1" ]] || fail "Backup file is missing."
-  gzip -t "$1" || fail "Backup gzip integrity check failed."
+  local archive="$1" list
+  [[ -f "$archive" && ! -L "$archive" && -s "$archive" ]] || fail "Backup file is missing, not a regular file, or is a symlink."
+  gzip -t "$archive" || fail "Backup gzip integrity check failed."
   list="$(mktemp "$PREFIX/tmp/am-list.XXXXXX")"
-  tar -tzf "$1" > "$list" || { rm -f "$list"; fail "Backup archive cannot be read."; }
-  grep -Eq '^archmobile/(manifest\.json|rootfs/)' "$list" || { rm -f "$list"; fail "Not a PRoot-Distro ArchMobile backup."; }
-  rm -f "$list"
+  if ! tar -tzf "$archive" > "$list"; then
+    rm -f -- "$list"
+    fail "Backup archive cannot be read."
+  fi
+  if ! awk '
+    {
+      count++
+      if ($0 != "archmobile" && $0 != "archmobile/" && $0 !~ /^archmobile\//) bad=1
+      parts_count=split($0, parts, "/")
+      for (i=1; i<=parts_count; i++) if (parts[i] == "..") bad=1
+      if (substr($0, 1, 1) == "/") bad=1
+    }
+    END { exit (count == 0 || bad) }
+  ' "$list"; then
+    rm -f -- "$list"
+    fail "Backup archive contains paths outside the ArchMobile backup root."
+  fi
+  grep -Eq '^archmobile/(manifest\.json|rootfs/)' "$list" || {
+    rm -f -- "$list"
+    fail "Not a PRoot-Distro ArchMobile backup."
+  }
+  rm -f -- "$list"
 }
 status(){
   echo "=== ArchMobile Runtime Center ==="
@@ -53,7 +100,7 @@ repair(){
   say "Repair pass completed. Review Pacman warnings above."
 }
 backup(){
-  present || fail "ArchMobile rootfs is not installed."; lock; mkdir -p "$BACKUPS"
+  present || fail "ArchMobile rootfs is not installed."; lock; secure_backup_dir; mkdir -p "$BACKUPS"
   rootfs="$PREFIX/var/lib/proot-distro/containers/$NAME/rootfs"
   [[ -d "$rootfs" ]] || fail "PRoot-Distro rootfs directory is missing; run Runtime integrity checks."
   size_kb="$(du -sk "$rootfs" | awk '{print $1}')"
@@ -99,8 +146,12 @@ export_backup(){
   archive="$(latest)"; [[ -n "$archive" ]] || fail "No backup is available."
   verify_archive "$archive"
   [[ -d "$HOME/storage/shared" ]] || fail "Run termux-setup-storage in Termux and grant Android storage permission first."
-  dest="$HOME/storage/shared/Download/ArchMobileBackups"; mkdir -p "$dest"
+  [[ ! -L "$HOME/storage/shared/Download" ]] || fail "Refusing to export through a symlinked Downloads directory."
+  dest="$HOME/storage/shared/Download/ArchMobileBackups"
+  [[ ! -L "$dest" ]] || fail "Refusing to export through a symlinked backup export directory."
+  mkdir -p "$dest"
   target="$dest/$(basename "$archive")"
+  [[ ! -L "$target" ]] || fail "Refusing to overwrite a symlinked exported backup."
   cp -p "$archive" "$target"
   verify_archive "$target"
   say "Exported and verified backup: $target"
