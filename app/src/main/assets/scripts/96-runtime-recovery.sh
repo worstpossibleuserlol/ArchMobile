@@ -5,6 +5,9 @@ readonly STATE_DIR="${ARCHMOBILE_STATE_DIR:-$PREFIX/var/lib/archmobile}"
 readonly LOG_DIR="${ARCHMOBILE_LOG_DIR:-$PREFIX/var/log/archmobile}"
 readonly ROOTFS="${ARCHMOBILE_ROOTFS:-$PREFIX/var/lib/proot-distro/containers/$NAME/rootfs}"
 readonly STAGING_ROOT="${ARCHMOBILE_STAGING_ROOT:-$PREFIX/tmp}"
+readonly DOWNLOAD_DIR="${ARCHMOBILE_DOWNLOAD_DIR:-$HOME/storage/shared/Download/ArchMobile}"
+readonly ROOTFS_ARCHIVE="ArchLinuxARM-aarch64-latest.tar.gz"
+readonly ROOTFS_CHECKSUM="$ROOTFS_ARCHIVE.sha256"
 readonly ACTION="${ARCHMOBILE_ACTION:-inspect}"
 readonly LOG_FILE="$LOG_DIR/recovery.log"
 mkdir -p "$STATE_DIR" "$LOG_DIR" "$STAGING_ROOT"
@@ -49,7 +52,12 @@ inspect_runtime() {
   fi
   local staging
   staging="$(find "$STAGING_ROOT" -maxdepth 1 -mindepth 1 -type d -name 'archmobile-rootfs.*' -print 2>/dev/null | wc -l | tr -d ' ')"
-  log "Rootfs download staging directories: ${staging:-0}"
+  log "Legacy rootfs staging directories: ${staging:-0}"
+  [[ ! -d "$DOWNLOAD_DIR" ]] || {
+    [[ ! -L "$DOWNLOAD_DIR" ]] || fail "Refusing to inspect a symlinked rootfs download directory."
+    [[ ! -e "$DOWNLOAD_DIR/$ROOTFS_ARCHIVE" ]] || log "Bundled rootfs download archive: present"
+    [[ ! -e "$DOWNLOAD_DIR/$ROOTFS_CHECKSUM" ]] || log "Bundled rootfs checksum: present"
+  }
   if [[ -d "$ROOTFS" ]]; then log "Rootfs directory: present ($(du -sh "$ROOTFS" 2>/dev/null | awk '{print $1}'))"; else log "Rootfs directory: missing"; fi
 }
 repair_first_boot() {
@@ -75,7 +83,7 @@ pacman --version >/dev/null
   log "First-boot recovery completed. Existing user files were not removed."
 }
 clean_stale_downloads() {
-  local dir now mtime age
+  local dir file now mtime age
   now="$(date +%s)"
   [[ "$now" =~ ^[0-9]+$ ]] || fail "Could not read system time; refusing to clean staging files."
   shopt -s nullglob
@@ -88,12 +96,27 @@ clean_stale_downloads() {
     [[ "$mtime" =~ ^[0-9]+$ ]] || { log "Skipping staging directory with unreadable timestamp: $dir"; continue; }
     age=$((now - mtime))
     if (( age >= 86400 )); then
-      log "Removing abandoned download staging directory older than 24 hours: $(basename "$dir")"
+      log "Removing abandoned legacy staging directory older than 24 hours: $(basename "$dir")"
       rm -rf -- "$dir"
     else
-      log "Keeping recent staging directory: $(basename "$dir")"
+      log "Keeping recent legacy staging directory: $(basename "$dir")"
     fi
   done
+  if [[ -d "$DOWNLOAD_DIR" ]]; then
+    [[ ! -L "$DOWNLOAD_DIR" ]] || fail "Refusing to clean a symlinked rootfs download directory."
+    for file in "$DOWNLOAD_DIR/$ROOTFS_ARCHIVE" "$DOWNLOAD_DIR/$ROOTFS_CHECKSUM"; do
+      [[ -f "$file" && ! -L "$file" ]] || continue
+      mtime="$(stat -c %Y "$file" 2>/dev/null || true)"
+      [[ "$mtime" =~ ^[0-9]+$ ]] || { log "Skipping rootfs download with unreadable timestamp: $(basename "$file")"; continue; }
+      age=$((now - mtime))
+      if (( age >= 86400 )); then
+        log "Removing abandoned rootfs download older than 24 hours: $(basename "$file")"
+        rm -f -- "$file"
+      else
+        log "Keeping recent rootfs download: $(basename "$file")"
+      fi
+    done
+  fi
   log "Stale download cleanup finished. Installed rootfs and user data were not touched."
 }
 require_host
