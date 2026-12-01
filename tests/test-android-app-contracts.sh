@@ -26,6 +26,7 @@ grep -Fq 'clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 grep -Fq 'runtimeCenter.setEnabled(!loading)' "$activity"
 grep -Fq 'setCornerRadius(dp(14))' "$activity"
 grep -Fq 'sans-serif-medium' "$activity"
+grep -Fq ' + "\\n\\nPackages are checked against the guest' "$activity"
 grep -Fq 'setLetterSpacing(0.01f)' "$activity"
 grep -Fq '@color/archmobile_icon_background' "$adaptive"
 grep -Fq 'name="archmobile_icon_background">#080D18' "$colors"
