@@ -10,6 +10,10 @@ install -d -m 0755 "$PROFILE_TOOL_DIR"
 PROFILE_TOOL="$PROFILE_TOOL_DIR/archmobile-app-profile"
 [[ ! -L "$PROFILE_TOOL" ]] || { echo "Refusing to replace a symlinked app-profile tool." >&2; exit 1; }
 PROFILE_TOOL_TEMP="$(mktemp "$PROFILE_TOOL_DIR/.archmobile-app-profile.XXXXXX")"
+cleanup_profile_installer() {
+  [[ -z "$PROFILE_TOOL_TEMP" ]] || rm -f -- "$PROFILE_TOOL_TEMP"
+}
+trap cleanup_profile_installer EXIT
 cat > "$PROFILE_TOOL_TEMP" <<'PROFILE'
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -50,8 +54,18 @@ case "${1:-}" in
     [[ "$executable" != *$'\n'* && "$workdir" != *$'\n'* ]] || { echo "Paths cannot contain newlines." >&2; exit 2; }
     profile="$PROFILE_DIR/$name.conf"
     [[ ! -e "$profile" && ! -L "$profile" ]] || { echo "Profile already exists or is a symlink; remove it before replacing." >&2; exit 1; }
-    printf 'RUNTIME=%s\nEXECUTABLE=%s\nWORKDIR=%s\n' "$runtime" "$executable" "$workdir" > "$profile"
-    chmod 0600 "$profile"
+    profile_temp="$(mktemp "$PROFILE_DIR/.${name}.XXXXXX")"
+    if ! printf 'RUNTIME=%s\nEXECUTABLE=%s\nWORKDIR=%s\n' "$runtime" "$executable" "$workdir" > "$profile_temp"; then
+      rm -f -- "$profile_temp"
+      echo "Could not write the new application profile." >&2
+      exit 1
+    fi
+    chmod 0600 "$profile_temp"
+    if ! mv -f -- "$profile_temp" "$profile"; then
+      rm -f -- "$profile_temp"
+      echo "Could not publish the new application profile." >&2
+      exit 1
+    fi
     echo "Profile created: $name"
     ;;
   list)
@@ -97,6 +111,8 @@ esac
 PROFILE
 chmod 0755 "$PROFILE_TOOL_TEMP"
 mv -f -- "$PROFILE_TOOL_TEMP" "$PROFILE_TOOL"
+PROFILE_TOOL_TEMP=""
+trap - EXIT
 echo "Per-app launch profiles installed."
 echo "Examples:"
 echo "  archmobile-app-profile add mytool arm64 /home/archmobile/apps/mytool"
