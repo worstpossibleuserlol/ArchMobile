@@ -22,6 +22,9 @@ jobs:
       - name: Test 50-point runtime diagnostics and read-only behavior
         run: bash tests/test-runtime-diagnostics.sh
 
+      - name: Test Performance Center resource report
+        run: bash tests/test-performance-center.sh
+
       - name: Check runtime integration contracts
         run: bash tests/check-runtime-contracts.sh
 
