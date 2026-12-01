@@ -27,7 +27,10 @@ secure_desktop_config(){
 }
 set_dpi(){
   dpi="${action#dpi-}"
-  case "$dpi" in 96|120|144) ;; *) echo "DPI must be 96, 120, or 144." >&2; exit 2 ;; esac
+  [[ "$dpi" =~ ^[0-9]{2,3}$ ]] && (( dpi >= 72 && dpi <= 200 )) || {
+    echo "DPI must be a whole number between 72 and 200." >&2
+    exit 2
+  }
   secure_desktop_config
   temp="$(mktemp "$(dirname "$CFG")/.desktop.conf.XXXXXX")"
   if ! printf 'DPI=%s\n' "$dpi" > "$temp"; then
