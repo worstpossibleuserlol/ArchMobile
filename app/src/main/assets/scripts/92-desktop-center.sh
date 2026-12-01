@@ -123,7 +123,7 @@ trap - EXIT
   echo "Installed explicit clipboard helpers. Continuous X11 clipboard synchronization is not provided."
 }
 case "$action" in
- install) install_desktop ;; dpi-96|dpi-120|dpi-144) set_dpi ;;
+ install) install_desktop ;; dpi-*) set_dpi ;;
  keyboard) guest_tool xfce4-keyboard-settings ;; mouse) guest_tool xfce4-mouse-settings ;;
  display) guest_tool xfce4-display-settings ;; file-manager) guest_tool thunar ;;
  share) share_folder ;; clipboard) clipboard ;;
