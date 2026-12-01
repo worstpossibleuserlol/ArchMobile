@@ -361,14 +361,8 @@ enable_automatic() {
   write_scheduler
   : > "$AUTO_FLAG"
   chmod 600 "$AUTO_FLAG"
-  export TMUX_TMPDIR="$HOME_DIR/.cache/archmobile/tmux-sockets"
-  mkdir -p "$TMUX_TMPDIR"
-  chmod 700 "$TMUX_TMPDIR"
-  if ! tmux -L archmobile-vault has-session -t archmobile-project-vault-scheduler 2>/dev/null; then
-    tmux -L archmobile-vault new-session -d -s archmobile-project-vault-scheduler "$SCHEDULER"
-  fi
-  log "Automatic snapshots enabled every 30 minutes while the ArchMobile runtime is running."
-  log "The scheduler resumes the next time ArchMobile launches if Android stops Termux."
+  log "Automatic snapshots are enabled every 30 minutes."
+  log "The scheduler starts with the next ArchMobile terminal or desktop session and stops when that session exits."
 }
 
 disable_automatic() {
@@ -382,7 +376,7 @@ show_status() {
   echo "Repository: $REPO"
   [[ -f "$REPO/config" ]] && echo "Encrypted repository: initialized" || echo "Encrypted repository: not initialized"
   [[ -s "$PASSWORD_FILE" ]] && echo "Local password file: present (permissions restricted)" || echo "Local password file: missing"
-  [[ -f "$AUTO_FLAG" ]] && echo "Automatic snapshots: enabled (30-minute interval)" || echo "Automatic snapshots: disabled"
+  [[ -f "$AUTO_FLAG" ]] && echo "Automatic snapshots: enabled (30-minute interval; starts with the next ArchMobile session)" || echo "Automatic snapshots: disabled"
   echo "Configured source folders:"
   if [[ -s "$SOURCES_FILE" ]]; then sed 's/^/  - /' "$SOURCES_FILE"; else echo "  none"; fi
   echo "Exclusion patterns: $EXCLUDES_FILE"
