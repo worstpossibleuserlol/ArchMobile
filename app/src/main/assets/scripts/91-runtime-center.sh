@@ -203,6 +203,7 @@ command -v proot-distro >/dev/null 2>&1 || fail "PRoot-Distro is missing."
 command -v flock >/dev/null 2>&1 || fail "Install util-linux in Termux."
 case "$action" in
  status) status ;; integrity) integrity ;; update) update_arch ;; repair) repair ;;
- backup) backup ;; restore) restore ;; export) export_backup ;; cleanup) cleanup ;;
+ backup) backup ;; restore) restore ;; export) export_backup ;;
+ list-backups) list_backups ;; verify-latest) verify_latest_backup ;; cleanup) cleanup ;;
  upgrade-host) upgrade_host ;; *) fail "Unknown Runtime Center action: $action" ;;
 esac
