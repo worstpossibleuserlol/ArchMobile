@@ -37,6 +37,9 @@ jobs:
       - name: Test Workspace Checkpoint integration
         run: bash tests/test-workspace-checkpoints.sh
 
+      - name: Test per-app profile path and symlink safety
+        run: bash tests/test-app-profiles.sh
+
       - name: Test Project Vault encrypted snapshot and restore safety
         run: bash tests/test-project-vault.sh
 
