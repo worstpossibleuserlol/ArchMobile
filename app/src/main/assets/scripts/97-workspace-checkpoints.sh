@@ -67,7 +67,7 @@ clone_pinned() {
     return 0
   fi
   staging="$PLUGIN_BASE/.clone-$label-$BASHPID"
-  [[ ! -e "$staging" ]] || fail "Temporary plugin path already exists: $staging"
+  [[ ! -e "$staging" && ! -L "$staging" ]] || fail "Temporary plugin path already exists or is a symlink: $staging"
   if ! git clone --quiet --no-tags "$url" "$staging"; then
     rm -rf -- "$staging"
     fail "Could not clone $label from $url. Check the Arch guest's network connection."
@@ -112,15 +112,18 @@ EOF
 }
 
 ensure_tmux_config() {
-  local temp
+  local temp backup
   [[ ! -L "$TMUX_CONFIG" ]] || fail "$TMUX_CONFIG is a symlink; refusing to modify it automatically."
   touch "$TMUX_CONFIG"
   if grep -Fqx "$SOURCE_LINE" "$TMUX_CONFIG"; then
     log "Existing tmux config already loads ArchMobile Workspace Checkpoints."
     return 0
   fi
-  backup="$TMUX_CONFIG.archmobile-backup-$(date +%Y%m%d-%H%M%S)"
-  cp -p "$TMUX_CONFIG" "$backup"
+  backup="$(mktemp "$HOME_DIR/.tmux.conf.archmobile-backup.XXXXXX")"
+  if ! cp -p "$TMUX_CONFIG" "$backup"; then
+    rm -f -- "$backup"
+    fail "Could not create a safe backup of the existing tmux configuration."
+  fi
   chmod 600 "$backup"
   temp="$(mktemp "$HOME_DIR/.tmux.conf.archmobile.XXXXXX")"
   cat "$TMUX_CONFIG" > "$temp"
