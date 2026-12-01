@@ -13,12 +13,34 @@ install_desktop(){
   /system/bin/pm path com.termux.x11 >/dev/null 2>&1 && echo "Termux:X11 app found." || echo "Install the Termux:X11 Android app from official GitHub releases."
   echo "XFCE installed. Close the session and relaunch ArchMobile to open the desktop."
 }
+secure_desktop_config(){
+  local home_real config_dir resolved_dir
+  home_real="$(realpath -e -- "$HOME")" || { echo "Could not resolve Termux HOME." >&2; exit 1; }
+  config_dir="$(dirname "$CFG")"
+  resolved_dir="$(realpath -m -- "$config_dir")" || { echo "Could not resolve desktop settings directory." >&2; exit 1; }
+  case "$resolved_dir" in
+    "$home_real"/*) ;;
+    *) echo "Desktop settings must remain inside Termux HOME." >&2; exit 1 ;;
+  esac
+  [[ ! -L "$config_dir" && ! -L "$CFG" ]] || { echo "Refusing to write through a symlinked desktop settings path." >&2; exit 1; }
+  mkdir -p "$config_dir"
+}
 set_dpi(){
   dpi="${action#dpi-}"
   case "$dpi" in 96|120|144) ;; *) echo "DPI must be 96, 120, or 144." >&2; exit 2 ;; esac
-  mkdir -p "$(dirname "$CFG")"
-  printf 'DPI=%s\n' "$dpi" > "$CFG.tmp"
-  chmod 600 "$CFG.tmp"; mv -f "$CFG.tmp" "$CFG"
+  secure_desktop_config
+  temp="$(mktemp "$(dirname "$CFG")/.desktop.conf.XXXXXX")"
+  if ! printf 'DPI=%s\n' "$dpi" > "$temp"; then
+    rm -f -- "$temp"
+    echo "Could not write desktop DPI settings." >&2
+    exit 1
+  fi
+  chmod 600 "$temp"
+  if ! mv -f -- "$temp" "$CFG"; then
+    rm -f -- "$temp"
+    echo "Could not publish desktop DPI settings." >&2
+    exit 1
+  fi
   echo "Saved Termux:X11 DPI=$dpi for the next desktop launch."
 }
 check_x11(){
