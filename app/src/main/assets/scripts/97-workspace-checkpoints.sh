@@ -17,12 +17,32 @@ readonly LAUNCHER="$HOME_DIR/.local/bin/archmobile-workspace-launch"
 readonly SOURCE_LINE="source-file -q ~/.config/archmobile/workspace-checkpoints.conf"
 
 umask 077
-mkdir -p "$CONFIG_DIR" "$PLUGIN_BASE" "$SOCKET_DIR"
-chmod 700 "$PLUGIN_BASE" "$SOCKET_DIR" 2>/dev/null || true
-export TMUX_TMPDIR="$SOCKET_DIR"
 
 log() { printf '[ArchMobile Workspace] %s\n' "$*"; }
 fail() { log "ERROR: $*"; exit 1; }
+
+secure_paths() {
+  local home_real managed_path resolved_path
+  home_real="$(realpath -e -- "$HOME_DIR")" || fail "Could not resolve the Arch Linux home directory."
+  for managed_path in "$CONFIG_DIR" "$PLUGIN_BASE" "$SOCKET_DIR" "$STATE_DIR" \
+      "$HOME_DIR/.local/bin"; do
+    resolved_path="$(realpath -m -- "$managed_path")" || fail "Could not resolve managed workspace path: $managed_path"
+    case "$resolved_path" in
+      "$home_real"/*) ;;
+      *) fail "Workspace-managed paths must resolve inside the Arch Linux home directory: $managed_path" ;;
+    esac
+  done
+  for managed_path in "$CONFIG_DIR" "$CONFIG_FILE" "$PLUGIN_BASE" "$SOCKET_DIR" \
+      "$STATE_DIR" "$TMUX_CONFIG" "$LAUNCHER"; do
+    [[ ! -L "$managed_path" ]] || fail "Refusing to use a symlinked workspace-managed path: $managed_path"
+  done
+}
+
+# Validate every managed path before mkdir, chmod, cloning, or redirection can follow it.
+secure_paths
+mkdir -p "$CONFIG_DIR" "$PLUGIN_BASE" "$SOCKET_DIR"
+chmod 700 "$PLUGIN_BASE" "$SOCKET_DIR" 2>/dev/null || true
+export TMUX_TMPDIR="$SOCKET_DIR"
 
 require_guest() {
   [[ "$(uname -m)" == "aarch64" ]] || fail "Workspace Checkpoints must be installed inside the Arch Linux ARM64 guest."
