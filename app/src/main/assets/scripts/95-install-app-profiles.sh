@@ -5,6 +5,7 @@ if [[ "$(uname -m)" != "aarch64" ]] || ! command -v pacman >/dev/null 2>&1; then
   exit 1
 fi
 PROFILE_TOOL_DIR="${ARCHMOBILE_APP_PROFILE_BIN_DIR:-/usr/local/bin}"
+[[ ! -L "$PROFILE_TOOL_DIR" ]] || { echo "Refusing to install through a symlinked app-profile tool directory." >&2; exit 1; }
 install -d -m 0755 "$PROFILE_TOOL_DIR"
 PROFILE_TOOL="$PROFILE_TOOL_DIR/archmobile-app-profile"
 [[ ! -L "$PROFILE_TOOL" ]] || { echo "Refusing to replace a symlinked app-profile tool." >&2; exit 1; }
