@@ -1416,22 +1416,27 @@ public final class MainActivity extends Activity {
 
     private void showStorageMenu() {
         String[] items = {"Create full Linux backup", "Restore latest backup (replaces rootfs)",
-                "Export latest backup to Android Downloads", "Prepare shared Android folder"};
+                "Export latest backup to Android Downloads", "Prepare shared Android folder",
+                "List all Linux backups", "Verify latest backup archive"};
         new AlertDialog.Builder(this).setTitle("Backup & storage")
                 .setItems(items, (dialog, which) -> {
                     if (which == 0) {
                         runMaintenance("91-runtime-center.sh", "backup", false, "backup");
                     } else if (which == 1) {
                         new AlertDialog.Builder(this).setTitle("Replace Arch Linux rootfs?")
-                                .setMessage("Restore replaces the current ArchMobile filesystem with the latest backup. A safety backup is made first, but keep another copy too.")
+                                .setMessage("Restore replaces the current ArchMobile filesystem with the latest verified backup. A safety backup is made first, but keep another copy too.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Restore", (d, w) ->
                                         runMaintenance("91-runtime-center.sh", "restore", false, "restore"))
                                 .show();
                     } else if (which == 2) {
                         runMaintenance("91-runtime-center.sh", "export", false, "export-backup");
-                    } else {
+                    } else if (which == 3) {
                         runMaintenance("92-desktop-center.sh", "share", false, "share-folder");
+                    } else if (which == 4) {
+                        runMaintenance("91-runtime-center.sh", "list-backups", false, "list-backups");
+                    } else {
+                        runMaintenance("91-runtime-center.sh", "verify-latest", false, "verify-latest-backup");
                     }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
     }
