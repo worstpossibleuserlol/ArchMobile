@@ -61,10 +61,23 @@ backup(){
   [[ "$size_kb" =~ ^[0-9]+$ && "$free_kb" =~ ^[0-9]+$ ]] || fail "Could not estimate backup storage requirements."
   required_kb=$((size_kb + 262144))
   (( free_kb >= required_kb )) || fail "Not enough free storage for a full backup: need at least the rootfs size plus 256 MiB of headroom."
-  dest="$BACKUPS/archmobile-$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID.tar.gz"
-  say "Creating full rootfs backup: $dest"
-  proot-distro backup "$NAME" --output "$dest"; verify_archive "$dest"
-  say "Backup verified: $dest"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID"
+  dest="$BACKUPS/archmobile-$stamp.tar.gz"
+  temp="$BACKUPS/.archmobile-$stamp.partial.tar.gz"
+  say "Creating full rootfs backup in a temporary file..."
+  if ! proot-distro backup "$NAME" --output "$temp"; then
+    rm -f -- "$temp"
+    fail "PRoot-Distro backup failed. The incomplete temporary archive was removed."
+  fi
+  if ! (verify_archive "$temp"); then
+    rm -f -- "$temp"
+    fail "Backup verification failed. The incomplete temporary archive was removed."
+  fi
+  if ! mv -f -- "$temp" "$dest"; then
+    rm -f -- "$temp"
+    fail "Could not publish the verified backup archive."
+  fi
+  say "Backup verified and published: $dest"
 }
 restore(){
   lock; archive="$(latest)"; [[ -n "$archive" ]] || fail "No backup found in $BACKUPS."
