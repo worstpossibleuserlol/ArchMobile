@@ -1440,11 +1440,15 @@ public final class MainActivity extends Activity {
         String[] items = {"Install XFCE + Termux:X11 packages", "Display scaling: 96 DPI",
                 "Display scaling: 120 DPI", "Display scaling: 144 DPI", "Keyboard settings",
                 "Mouse settings", "Display settings", "Open Thunar file manager",
-                "Prepare shared Android folder", "Install clipboard helpers"};
+                "Prepare shared Android folder", "Install clipboard helpers", "Custom display scaling…"};
         new AlertDialog.Builder(this).setTitle("Desktop & sharing")
                 .setItems(items, (dialog, which) -> {
                     String[] actions = {"install", "dpi-96", "dpi-120", "dpi-144", "keyboard",
                             "mouse", "display", "file-manager", "share", "clipboard"};
+                    if (which == 10) {
+                        showCustomDpiDialog();
+                        return;
+                    }
                     String action = actions[which];
                     if ("install".equals(action)) {
                         confirmRuntimeAction("Install XFCE desktop?",
@@ -1460,6 +1464,33 @@ public final class MainActivity extends Activity {
                         runMaintenance("92-desktop-center.sh", action, false, "desktop-" + action);
                     }
                 }).setNegativeButton("Back", (d, w) -> showRuntimeCenter()).show();
+    }
+
+    private void showCustomDpiDialog() {
+        EditText value = new EditText(this);
+        value.setSingleLine(true);
+        value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        value.setHint("72–200 (example: 135)");
+        new AlertDialog.Builder(this).setTitle("Custom desktop scaling")
+                .setMessage("Choose a DPI value between 72 and 200. The setting is applied the next time the XFCE desktop starts.")
+                .setView(value)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save DPI", (dialog, which) -> {
+                    String entered = value.getText().toString().trim();
+                    int dpi;
+                    try {
+                        dpi = Integer.parseInt(entered);
+                    } catch (NumberFormatException error) {
+                        Toast.makeText(this, "Enter a whole number from 72 to 200.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (dpi < 72 || dpi > 200) {
+                        Toast.makeText(this, "DPI must be between 72 and 200.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    runMaintenance("92-desktop-center.sh", "dpi-" + dpi,
+                            false, "desktop-dpi-" + dpi);
+                }).show();
     }
 
     private void showCompatibilityMenu() {
