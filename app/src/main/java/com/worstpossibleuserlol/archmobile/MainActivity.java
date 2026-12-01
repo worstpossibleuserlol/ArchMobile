@@ -963,7 +963,7 @@ public final class MainActivity extends Activity {
                             break;
                         case 8:
                             new AlertDialog.Builder(this).setTitle("Enable automatic snapshots?")
-                                    .setMessage("Project Vault first creates a snapshot, then saves every 30 minutes while ArchMobile is running. If Android stops Termux, automatic snapshots resume the next time ArchMobile launches. This is a local backup on the same device, not protection against device loss.")
+                                    .setMessage("Project Vault first creates a snapshot and enables automatic backups every 30 minutes. They start with your next ArchMobile terminal or desktop session and stop when that session exits. This is a local backup on the same device, not protection against device loss.")
                                     .setNegativeButton("Cancel", null)
                                     .setPositiveButton("Enable", (d, w) ->
                                             runProjectVaultAction("auto-on", "auto-enable", false))
