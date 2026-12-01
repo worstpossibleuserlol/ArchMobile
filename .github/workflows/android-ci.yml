@@ -19,6 +19,9 @@ jobs:
         run: |
           find app/src/main/assets/scripts -name '*.sh' -print0 | xargs -0 -n1 bash -n
 
+      - name: Test 50-point runtime diagnostics and read-only behavior
+        run: bash tests/test-runtime-diagnostics.sh
+
       - name: Check runtime integration contracts
         run: bash tests/check-runtime-contracts.sh
 
