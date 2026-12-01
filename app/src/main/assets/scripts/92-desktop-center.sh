@@ -58,16 +58,48 @@ share_folder(){
   echo "Shared folder: $HOME/storage/shared/ArchMobile (mounted at /mnt/shared on next guest launch)."
 }
 clipboard(){
-  require_guest; pkg install -y termux-api
-  /system/bin/pm path com.termux.api >/dev/null 2>&1 || echo "Install matching Termux:API Android companion app to enable clipboard commands."
+  require_guest
+  pkg install -y termux-api
+  command -v termux-clipboard-get >/dev/null 2>&1 || {
+    echo "Termux:API clipboard commands are unavailable. Reopen Termux and retry." >&2
+    exit 1
+  }
+  command -v termux-clipboard-set >/dev/null 2>&1 || {
+    echo "Termux:API clipboard commands are unavailable. Reopen Termux and retry." >&2
+    exit 1
+  }
+  android_pm="${ARCHMOBILE_PM_BIN:-/system/bin/pm}"
+  [[ -x "$android_pm" ]] && "$android_pm" path com.termux.api >/dev/null 2>&1 || {
+    echo "Install the matching Termux:API Android companion app before enabling clipboard helpers." >&2
+    exit 1
+  }
   proot-distro login "$NAME" -- /bin/bash -lc '
 set -Eeuo pipefail
 paste_target=/usr/local/bin/archmobile-clipboard-paste
 copy_target=/usr/local/bin/archmobile-clipboard-copy
+[[ ! -L /usr/local/bin ]] || {
+  echo "Refusing to install clipboard helpers through a symlinked /usr/local/bin." >&2
+  exit 1
+}
 [[ ! -L "$paste_target" && ! -L "$copy_target" ]] || {
   echo "Refusing to replace symlinked clipboard helpers." >&2
   exit 1
 }
+[[ ! -e "$paste_target" || -f "$paste_target" ]] || {
+  echo "The clipboard-paste helper path is not a regular file." >&2
+  exit 1
+}
+[[ ! -e "$copy_target" || -f "$copy_target" ]] || {
+  echo "The clipboard-copy helper path is not a regular file." >&2
+  exit 1
+}
+paste_temp=""
+copy_temp=""
+cleanup() {
+  [[ -z "$paste_temp" ]] || rm -f -- "$paste_temp"
+  [[ -z "$copy_temp" ]] || rm -f -- "$copy_temp"
+}
+trap cleanup EXIT
 paste_temp="$(mktemp /usr/local/bin/.archmobile-clipboard-paste.XXXXXX)"
 copy_temp="$(mktemp /usr/local/bin/.archmobile-clipboard-copy.XXXXXX)"
 cat > "$paste_temp" <<'"'"'EOF'"'"'
@@ -80,7 +112,10 @@ exec /data/data/com.termux/files/usr/bin/termux-clipboard-set "$@"
 EOF
 chmod 0755 "$paste_temp" "$copy_temp"
 mv -f -- "$paste_temp" "$paste_target"
+paste_temp=""
 mv -f -- "$copy_temp" "$copy_target"
+copy_temp=""
+trap - EXIT
 '
   echo "Installed explicit clipboard helpers. Continuous X11 clipboard synchronization is not provided."
 }
