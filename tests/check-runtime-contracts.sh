@@ -186,7 +186,11 @@ grep -Fq 'android:icon="@mipmap/ic_archmobile"' "$manifest"
 grep -Fq 'prepareBundledRootfs' "$activity"
 grep -Fq 'MediaStore.Downloads.EXTERNAL_CONTENT_URI' "$activity"
 grep -Fq 'ROOTFS_IMPORTED_KEY' "$activity"
-grep -Fq 'The bundled base system is already imported' "$activity"
+! grep -Fq 'getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)' "$activity"
+grep -Fq 'dispatchScript("79-prepare-archmobile.sh", "prepare", true)' "$activity"
+grep -Fq 'prepareBundledRootfs();' "$activity"
+grep -Fq 'exitCode == 25' "$activity"
+grep -Fq 'exitCode == 26' "$activity"
 [[ -s "$root/tests/test-bundled-rootfs.sh" ]]
 
 echo "ArchMobile runtime integration contracts passed."
