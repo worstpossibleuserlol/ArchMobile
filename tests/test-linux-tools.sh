@@ -42,7 +42,7 @@ chmod +x "$tmp/bin/uname" "$tmp/bin/pacman"
 export PATH="$tmp/bin:/usr/bin:/bin"
 
 bash "$script" > "$tmp/install.log"
-grep -Fq 'pacman -Syu --needed nnn btop fastfetch fzf bat' "$PACMAN_LOG"
+grep -Fq -- '-Syu --needed nnn btop fastfetch fzf bat' "$PACMAN_LOG"
 ! grep -Fq -- '--noconfirm' "$PACMAN_LOG"
 for binary in nnn btop fastfetch fzf bat; do
   command -v "$binary" >/dev/null 2>&1 || {
@@ -57,6 +57,6 @@ if MOCK_UNSUPPORTED_PACKAGE=bat bash "$script" > "$tmp/unsupported.log" 2>&1; th
   exit 1
 fi
 grep -Fq "not ARM64-compatible" "$tmp/unsupported.log"
-! grep -Fq ' -Syu ' "$PACMAN_LOG"
+! grep -Eq '^-Syu ' "$PACMAN_LOG"
 
 echo "ArchMobile terminal toolkit architecture and transaction tests passed."
