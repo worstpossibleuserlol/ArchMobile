@@ -52,7 +52,18 @@ ask_secret() {
 }
 
 secure_layout() {
-  # Reject symlinked managed paths before mkdir/chmod/redirection can follow them.
+  # Reject paths that resolve outside HOME before mkdir/chmod/redirection can follow them.
+  local home_real managed_path resolved_path
+  home_real="$(realpath -e -- "$HOME_DIR")" || fail "Could not resolve the Arch Linux home directory."
+  for managed_path in "$CONFIG_DIR" "$VAULT_ROOT" "$RESTORE_ROOT" \
+      "$HOME_DIR/.local/bin" "$HOME_DIR/.cache/archmobile"; do
+    resolved_path="$(realpath -m -- "$managed_path")" || fail "Could not resolve Project Vault path: $managed_path"
+    case "$resolved_path" in
+      "$home_real"/*) ;;
+      *) fail "Project Vault managed paths must resolve inside the Arch Linux home directory: $managed_path" ;;
+    esac
+  done
+  # Also reject direct symlinks, including dangling links, before touching files.
   [[ ! -L "$CONFIG_DIR" && ! -L "$VAULT_ROOT" && ! -L "$RESTORE_ROOT" ]] \
     || fail "Project Vault directories must not be symlinks."
   mkdir -p "$CONFIG_DIR" "$VAULT_ROOT" "$RESTORE_ROOT" "$HOME_DIR/.local/bin" "$HOME_DIR/.cache/archmobile"
