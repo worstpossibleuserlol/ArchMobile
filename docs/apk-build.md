@@ -1,34 +1,36 @@
 # APK build and delivery
 
-The CI workflow verifies all source scripts and mocked safety tests, then downloads the official Arch Linux ARM generic AArch64 base rootfs and detached PGP signature from an HTTPS mirror. The pinned PGP signature authenticates the archive independently of the mirror.
+The CI workflow validates the source scripts and mocked safety tests, then compiles the Android application without downloading or embedding the Arch Linux root filesystem.
 
-Before the APK is compiled, CI:
+The build outputs **ArchMobile_2.0.0.apk** and a SHA-256 sidecar. CI enforces a maximum APK size of 100 MiB and checks the APK archive to ensure the Arch Linux root filesystem is not bundled. One GitHub Actions artifact contains the installable APK and checksum; there are no numbered APK parts.
 
-1. Imports the Arch Linux ARM signing key from a public keyserver.
-2. Confirms the full fingerprint is exactly `68B3537F39A313B3E574D06777193F152BDBE6A6`.
-3. Verifies the detached signature for `ArchLinuxARM-aarch64-latest.tar.gz`.
-4. Checks the gzip stream and enforces a 1.5 GB maximum compressed archive size.
-5. Copies the archive, detached signature, SHA-256 manifest, and provenance record into the APK assets.
+## In-app Arch Linux download
 
-The build outputs **`ArchMobile_Linux.apk`**, a SHA-256 sidecar, and rootfs provenance. Because the complete APK exceeds the per-artifact download limit, CI splits it into numbered 75 MiB chunks and uploads each chunk as a separate GitHub Actions artifact. Download all chunks (part 00, 01, 02, and any later parts), place them in one directory, and run `cat ArchMobile_Linux.apk.part-* > ArchMobile_Linux.apk` in Termux or a Linux shell. Then verify it with `sha256sum -c ArchMobile_Linux.apk.sha256`. The APK is debug-signed. It includes the official Arch Linux ARM64 base userspace archive, but not Termux or Termux:X11; those remain separate Android applications.
+The user taps **Download Arch Linux ARM64** in the ArchMobile dashboard. The Android app downloads the official Arch Linux ARM generic AArch64 archive and detached PGP signature from the HTTPS mirror into Downloads/ArchMobile. It writes a SHA-256 sidecar derived from the received archive. The download uses HTTPS, connection/read timeouts, a progress indicator, and temporary MediaStore files that are published only when complete.
 
-## First install
+The user then taps **Install downloaded Arch Linux**. Termux must have shared-storage access configured using termux-setup-storage. The preparation script:
 
-The Android app streams the bundled rootfs to `Downloads/ArchMobile` through MediaStore. The user must run `termux-setup-storage` in Termux and grant shared-storage access so Termux can read the staged archive. The runtime script checks the staged archive against its SHA-256 sidecar and checks gzip integrity before passing it to PRoot-Distro for local import. After the guest passes validation, the staged Downloads copy is removed. The original compressed rootfs remains embedded in the installed APK.
+1. Verifies the SHA-256 sidecar and gzip stream.
+2. Retrieves the pinned Arch Linux ARM signing key.
+3. Confirms its full fingerprint is **68B3537F39A313B3E574D06777193F152BDBE6A6**.
+4. Verifies the detached signature for the downloaded archive.
+5. Checks free space and active PRoot sessions before importing the archive.
+6. Initializes Arch Linux ARM package-signing keys and validates Bash and Pacman.
 
-At least 6 GB of free internal storage is required for the initial import and keyring setup. The base OS import and initial keyring setup do not require a network rootfs download. Full package upgrades, XFCE, and optional applications still require internet access.
+The archive, checksum, and detached signature are deleted only after the import and first-boot validation succeed. If validation fails, the downloaded files remain available for diagnosis/retry unless the download itself was incomplete or invalid.
+
+At least 6 GB of free internal storage is recommended for the initial import and keyring setup. The base system download is independent of APK installation. XFCE, optional x86_64 compatibility, Box64, and additional Arch applications are installed separately.
 
 ## Build locally
 
-The local build path requires Java 17, Android SDK platform 36/build-tools 36.0.0, Gradle 9.6.0, curl, gzip, GnuPG, and network access to the official Arch Linux ARM host and the public keyserver. Run the same rootfs download/signature verification procedure from the CI workflow before compiling:
+The local build path requires Java 17, Android SDK platform 36/build-tools 36.0.0, and Gradle 9.6.0:
 
-```sh
-gradle --no-daemon :app:assembleDebug
-cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_Linux.apk
-```
+    gradle --no-daemon :app:assembleDebug
+    cp app/build/outputs/apk/debug/app-debug.apk ArchMobile_2.0.0.apk
+    stat -c '%s bytes' ArchMobile_2.0.0.apk
 
-A local Gradle compile without generating the `app/src/main/assets/rootfs/` files will not produce a working bundled-rootfs APK. The signed rootfs asset must exist before build.
+The rootfs is downloaded from inside the running app, not by Gradle or CI.
 
 ## Validation boundaries
 
-CI validates shell syntax, runtime contracts, mocked rootfs checksum/import behavior, other mocked safety tests, and Android compilation. It does not prove first-run MediaStore access, Termux shared-storage permissions, PRoot extraction, or XFCE operation on a physical phone.
+CI validates shell syntax, runtime contracts, mocked rootfs checksum/signature/import behavior, other mocked safety tests, Android compilation, and the APK-size/rootfs-exclusion checks. It does not prove first-run MediaStore access, real keyserver access, Termux shared-storage permissions, PRoot extraction, or XFCE operation on a physical phone.
