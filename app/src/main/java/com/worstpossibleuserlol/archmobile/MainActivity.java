@@ -10,6 +10,7 @@ import android.database.Cursor;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +24,8 @@ import android.widget.FrameLayout;
 import com.airbnb.lottie.LottieAnimationView;
 import com.airbnb.lottie.LottieDrawable;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
+import android.widget.ScrollView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -86,6 +89,7 @@ public final class MainActivity extends Activity {
     private String token;
     private boolean sessionRequested;
     private volatile boolean rootfsDownloadRunning;
+    private boolean pendingRootfsDownload;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -389,6 +393,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < 29
                 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
+            pendingRootfsDownload = true;
             requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
                     ROOTFS_STORAGE_PERMISSION_REQUEST);
             return;
@@ -644,8 +649,10 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == ROOTFS_STORAGE_PERMISSION_REQUEST) {
+            boolean wasDownload = pendingRootfsDownload;
+            pendingRootfsDownload = false;
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-                beginLaunch();
+                if (wasDownload) downloadArchLinux(); else beginLaunch();
             } else {
                 showFailure("Shared storage permission is required",
                         "ArchMobile must stage its bundled Linux archive in Downloads so Termux can import it. Grant storage access, then retry.");
