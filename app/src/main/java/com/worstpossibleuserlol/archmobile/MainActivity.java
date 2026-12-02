@@ -56,11 +56,13 @@ public final class MainActivity extends Activity {
     private static final int PERMISSION_REQUEST = 4102;
     private static final int ROOTFS_STORAGE_PERMISSION_REQUEST = 4103;
     private static final String ROOTFS_ARCHIVE = "ArchLinuxARM-aarch64-latest.tar.gz";
-    private static final String ROOTFS_ASSET = "ArchLinuxARM-aarch64-latest.rootfs";
+    private static final String ROOTFS_SIGNATURE = ROOTFS_ARCHIVE + ".sig";
     private static final String ROOTFS_SIDECAR = ROOTFS_ARCHIVE + ".sha256";
     private static final String ROOTFS_RELATIVE_PATH = Environment.DIRECTORY_DOWNLOADS + "/ArchMobile/";
-    private static final String ROOTFS_EXPORT_KEY = "bundled_rootfs_sha256";
-    private static final String ROOTFS_IMPORTED_KEY = "bundled_rootfs_imported";
+    private static final String ROOTFS_URL = "https://mirror.ufscar.br/archlinuxarm/os/" + ROOTFS_ARCHIVE;
+    private static final String ROOTFS_SIGNATURE_URL = ROOTFS_URL + ".sig";
+    private static final String ROOTFS_SIGNING_KEY = "68B3537F39A313B3E574D06777193F152BDBE6A6";
+    private static final String ROOTFS_IMPORTED_KEY = "arch_rootfs_imported";
 
     private static final String PATH = "com.termux.RUN_COMMAND_PATH";
     private static final String ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS";
@@ -73,7 +75,9 @@ public final class MainActivity extends Activity {
 
     private TextView headline;
     private TextView detail;
+    private TextView stateBadge;
     private LottieAnimationView spinner;
+    private Button downloadRootfsButton;
     private Button retry;
     private Button openTermux;
     private Button stopSession;
@@ -81,6 +85,7 @@ public final class MainActivity extends Activity {
     private Button runtimeCenter;
     private String token;
     private boolean sessionRequested;
+    private volatile boolean rootfsDownloadRunning;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -88,8 +93,8 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(16, 24, 32));
         getWindow().setNavigationBarColor(Color.rgb(16, 24, 32));
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        makeLoadingScreen();
-        beginLaunch();
+        makeDashboardScreen();
+        refreshDashboardState();
     }
 
     @Override protected void onDestroy() {
@@ -99,118 +104,226 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private void makeLoadingScreen() {
+    private void makeDashboardScreen() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.rgb(0, 0, 0));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(dp(26), dp(30), dp(26), dp(30));
-        root.setBackgroundColor(Color.rgb(16, 24, 32));
+        root.setPadding(dp(22), dp(16), dp(22), dp(32));
+        scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
 
-        TextView brand = new TextView(this);
-        brand.setText("ArchMobile");
-        brand.setTextSize(32);
-        brand.setTextColor(Color.WHITE);
-        brand.setTypeface(null, android.graphics.Typeface.BOLD);
-        brand.setGravity(Gravity.CENTER);
-        root.addView(brand, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_archmobile_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        header.addView(logo, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Arch Linux ARM64 on Android");
-        subtitle.setTextSize(14);
-        subtitle.setTextColor(Color.rgb(176, 190, 197));
-        subtitle.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(8);
-        root.addView(subtitle, subtitleParams);
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(12), 0, 0, 0);
+        TextView title = makeText("ArchMobile", 21, 0xFFF5F5F7, true);
+        TextView subtitle = makeText("ARCH LINUX ARM64 · ANDROID", 10, 0xFF8E8E93, true);
+        subtitle.setLetterSpacing(0.08f);
+        brand.addView(title);
+        brand.addView(subtitle);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
 
-        // Apache-2.0 Lottie spinner adapted from MohamedAbulgasem/LoadingOverlay.
-        // Keep the native progress indicator visible until the animation has parsed.
-        FrameLayout spinnerFrame = new FrameLayout(this);
-        LinearLayout.LayoutParams spinParams = new LinearLayout.LayoutParams(dp(72), dp(72));
-        spinParams.gravity = Gravity.CENTER_HORIZONTAL;
-        spinParams.topMargin = dp(32);
-        spinParams.bottomMargin = dp(24);
-        ProgressBar fallbackSpinner = new ProgressBar(this);
-        fallbackSpinner.setIndeterminate(true);
-        FrameLayout.LayoutParams fallbackParams = new FrameLayout.LayoutParams(
-                dp(48), dp(48), Gravity.CENTER);
-        spinnerFrame.addView(fallbackSpinner, fallbackParams);
+        TextView settings = makeText("⚙", 25, 0xFFAEAEB2, false);
+        settings.setGravity(Gravity.CENTER);
+        settings.setBackground(roundDrawable(0xFF1C1C1E, 0xFF2C2C2E, dp(30)));
+        settings.setOnClickListener(v -> showRuntimeCenter());
+        header.addView(settings, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        root.addView(header);
+
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setPadding(dp(18), dp(18), dp(18), dp(18));
+        statusCard.setBackground(roundDrawable(0xFF111113, 0xFF2C2C2E, dp(22)));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(26);
+        root.addView(statusCard, statusParams);
+
+        LinearLayout statusTop = new LinearLayout(this);
+        statusTop.setOrientation(LinearLayout.HORIZONTAL);
+        statusTop.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout statusText = new LinearLayout(this);
+        statusText.setOrientation(LinearLayout.VERTICAL);
+        headline = makeText("Arch Linux ARM64", 18, 0xFFF5F5F7, true);
+        detail = makeText("Your Linux environment is ready to set up.", 13, 0xFFAEAEB2, false);
+        detail.setPadding(0, dp(5), 0, 0);
+        statusText.addView(headline);
+        statusText.addView(detail);
+        statusTop.addView(statusText, new LinearLayout.LayoutParams(0, -2, 1));
+
+        stateBadge = makeText("NOT INSTALLED", 10, Color.WHITE, true);
+        stateBadge.setGravity(Gravity.CENTER);
+        stateBadge.setPadding(dp(10), dp(7), dp(10), dp(7));
+        stateBadge.setBackground(roundDrawable(0xFF25344A, 0xFF25344A, dp(18)));
+        statusTop.addView(stateBadge);
+        statusCard.addView(statusTop);
+
         spinner = new LottieAnimationView(this);
         spinner.setVisibility(View.GONE);
         spinner.setRepeatCount(LottieDrawable.INFINITE);
         spinner.setFailureListener(error -> runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            spinner.setVisibility(View.GONE);
-            fallbackSpinner.setVisibility(View.VISIBLE);
+            if (!isFinishing() && !isDestroyed()) spinner.setVisibility(View.GONE);
         }));
         spinner.addLottieOnCompositionLoadedListener(composition -> runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            fallbackSpinner.setVisibility(View.GONE);
-            spinner.setVisibility(View.VISIBLE);
-            spinner.playAnimation();
+            if (!isFinishing() && !isDestroyed() && spinner.getVisibility() == View.VISIBLE) {
+                spinner.playAnimation();
+            }
         }));
         spinner.setAnimation(R.raw.archmobile_loading);
-        spinnerFrame.addView(spinner,
-                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        root.addView(spinnerFrame, spinParams);
+        LinearLayout.LayoutParams spinnerParams = new LinearLayout.LayoutParams(dp(30), dp(30));
+        spinnerParams.topMargin = dp(12);
+        statusCard.addView(spinner, spinnerParams);
 
-        headline = new TextView(this);
-        headline.setText("Checking Android and Termux…");
-        headline.setTextSize(17);
-        headline.setTextColor(Color.rgb(128, 203, 196));
-        headline.setTypeface(null, android.graphics.Typeface.BOLD);
-        headline.setGravity(Gravity.CENTER);
-        root.addView(headline, new LinearLayout.LayoutParams(-1, -2));
+        addSection(root, "SYSTEM");
+        TextView systemHint = makeText("A lightweight Android app. Download the Arch Linux ARM64 system only when you need it.", 13, 0xFF8E8E93, false);
+        systemHint.setPadding(dp(3), 0, dp(3), dp(10));
+        root.addView(systemHint);
+        downloadRootfsButton = new Button(this);
+        stylePrimaryButton(downloadRootfsButton);
+        downloadRootfsButton.setText("↓  Download Arch Linux ARM64");
+        downloadRootfsButton.setOnClickListener(v -> downloadArchLinux());
+        root.addView(downloadRootfsButton, matchWrap());
 
-        detail = new TextView(this);
-        detail.setText("Preparing your bundled Arch Linux ARM64 system. The first launch imports the filesystem included in this APK.");
-        detail.setTextSize(13);
-        detail.setTextColor(Color.rgb(176, 190, 197));
-        detail.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(12);
-        root.addView(detail, detailParams);
+        addSection(root, "WORKSPACE");
+        root.addView(makeActionCard("Launch desktop", "Start XFCE when configured, otherwise open the Arch terminal", "▣", 0xFF0A84FF, v -> beginLaunch()));
+        root.addView(makeActionCard("Open Termux", "Switch to the Linux command session and host tools", ">_", 0xFF64D2FF, v -> openTermux()));
+        root.addView(makeActionCard("Stop Linux session", "Safely stop the tracked Arch Linux process", "■", 0xFFFF453A, v -> stopLinux()));
 
-        retry = makeButton("Retry launch");
-        retry.setVisibility(View.GONE);
-        retry.setOnClickListener(v -> beginLaunch());
-        addButton(root, retry);
+        addSection(root, "APPLICATIONS");
+        root.addView(makeActionCard("Arch App Store", "Browse ARM64 packages and manage installed software with Pacman", "▦", 0xFF30D158, v -> showArchAppStoreMenu()));
+        root.addView(makeActionCard("File manager", "Open the Linux file manager inside your Arch environment", "▤", 0xFF64D2FF,
+                v -> startInteractiveScript("86-open-file-manager.sh", "file-manager")));
 
-        openTermux = makeButton("Open Termux");
-        openTermux.setVisibility(View.GONE);
-        openTermux.setOnClickListener(v -> openTermux());
-        addButton(root, openTermux);
+        addSection(root, "SYSTEM TOOLS");
+        root.addView(makeActionCard("Runtime Center", "Health, updates, backups, desktop settings, recovery and storage", "⚙", 0xFF0A84FF, v -> showRuntimeCenter()));
+        root.addView(makeActionCard("Compatibility", "Optional x86_64 environment, QEMU and Box64 tools", "↔", 0xFFBF9AF7, v -> showCompatibilityMenu()));
+        root.addView(makeActionCard("Runtime diagnostics", "Check Termux, storage, Linux files and active sessions", "⌁", 0xFFFF9F0A, v -> runDiagnostics()));
 
-        stopSession = makeButton("Stop Arch Linux session");
-        stopSession.setVisibility(View.GONE);
-        stopSession.setOnClickListener(v -> stopLinux());
-        addButton(root, stopSession);
-
-        diagnostics = makeButton("Run runtime diagnostics");
-        diagnostics.setVisibility(View.GONE);
-        diagnostics.setOnClickListener(v -> runDiagnostics());
-        addButton(root, diagnostics);
-
-        runtimeCenter = makeButton("Runtime Center");
-        runtimeCenter.setVisibility(View.GONE);
-        runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
-        addButton(root, runtimeCenter);
-
-        TextView footer = new TextView(this);
-        footer.setText("Android remains the host system · Termux + PRoot-Distro run Linux");
-        footer.setTextSize(11);
-        footer.setTextColor(Color.rgb(120, 144, 156));
+        TextView footer = makeText("ARCH LINUX ARM64  ·  USERSPACE ON ANDROID", 10, 0xFF636366, true);
         footer.setGravity(Gravity.CENTER);
+        footer.setLetterSpacing(0.08f);
         LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(40);
+        footerParams.topMargin = dp(26);
         root.addView(footer, footerParams);
-        setContentView(root);
+
+        // Legacy action buttons remain attached for the existing status/result callbacks.
+        // They are intentionally hidden; the visible dashboard cards above are the controls.
+        LinearLayout hiddenControls = new LinearLayout(this);
+        hiddenControls.setVisibility(View.GONE);
+        retry = makeButton("Launch Arch Linux");
+        retry.setOnClickListener(v -> beginLaunch());
+        openTermux = makeButton("Open Termux");
+        openTermux.setOnClickListener(v -> openTermux());
+        stopSession = makeButton("Stop Arch Linux session");
+        stopSession.setOnClickListener(v -> stopLinux());
+        diagnostics = makeButton("Run runtime diagnostics");
+        diagnostics.setOnClickListener(v -> runDiagnostics());
+        runtimeCenter = makeButton("Runtime Center");
+        runtimeCenter.setOnClickListener(v -> showRuntimeCenter());
+        hiddenControls.addView(retry);
+        hiddenControls.addView(openTermux);
+        hiddenControls.addView(stopSession);
+        hiddenControls.addView(diagnostics);
+        hiddenControls.addView(runtimeCenter);
+        root.addView(hiddenControls);
+
+        setContentView(scroll);
     }
 
-    private void addButton(LinearLayout root, Button button) {
+    private void refreshDashboardState() {
+        boolean imported = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(ROOTFS_IMPORTED_KEY, false);
+        if (imported) {
+            setBadge("INSTALLED", 0xFF183B2B, 0xFF30D158);
+            setStatus("Arch Linux ARM64 installed", "Your Arch userspace is managed through Termux and PRoot-Distro.");
+            downloadRootfsButton.setVisibility(View.GONE);
+        } else {
+            setBadge("NOT INSTALLED", 0xFF25344A, 0xFF64D2FF);
+            setStatus("Arch Linux ARM64", "Download the official system image here, then install it into your userspace.");
+            downloadRootfsButton.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void addSection(LinearLayout parent, String label) {
+        TextView section = makeText(label, 11, 0xFF8E8E93, true);
+        section.setLetterSpacing(0.1f);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(10);
-        root.addView(button, params);
+        params.topMargin = dp(23);
+        params.bottomMargin = dp(10);
+        parent.addView(section, params);
+    }
+
+    private TextView makeText(String value, int size, int color, boolean bold) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(color);
+        if (bold) text.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        return text;
+    }
+
+    private GradientDrawable roundDrawable(int fill, int stroke, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(radius);
+        drawable.setStroke(dp(1), stroke);
+        return drawable;
+    }
+
+    private LinearLayout makeActionCard(String title, String subtitle, String glyph,
+                                        int accent, View.OnClickListener listener) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(roundDrawable(0xFF1C1C1E, 0xFF2C2C2E, dp(19)));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(listener);
+
+        TextView icon = makeText(glyph, 20, accent, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(roundDrawable(0xFF111113, 0xFF2C2C2E, dp(13)));
+        card.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        textColumn.setPadding(dp(13), 0, dp(6), 0);
+        textColumn.addView(makeText(title, 15, 0xFFF5F5F7, true));
+        TextView description = makeText(subtitle, 12, 0xFFAEAEB2, false);
+        description.setPadding(0, dp(4), 0, 0);
+        textColumn.addView(description);
+        card.addView(textColumn, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView arrow = makeText("›", 25, 0xFF636366, false);
+        arrow.setGravity(Gravity.CENTER);
+        card.addView(arrow, new LinearLayout.LayoutParams(dp(22), -2));
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(9);
+        card.setLayoutParams(params);
+        return card;
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(-1, -2);
+    }
+
+    private void stylePrimaryButton(Button button) {
+        button.setAllCaps(false);
+        button.setTextSize(15);
+        button.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        button.setTextColor(Color.WHITE);
+        button.setPadding(dp(16), dp(12), dp(16), dp(12));
+        button.setBackground(roundDrawable(0xFF0A84FF, 0xFF0A84FF, dp(16)));
+        button.setMinHeight(dp(54));
     }
 
     private Button makeButton(String label) {
@@ -223,14 +336,13 @@ public final class MainActivity extends Activity {
     }
 
     private void beginLaunch() {
-        hideActions();
         sessionRequested = false;
         setLoading(true);
         setStatus("Checking Android and Termux…",
                 "Verifying the Termux command bridge and Arch Linux runtime.");
         if (!installed(TERMUX)) {
             showFailure("Termux is required",
-                    "Install the official Termux app, open it once, then return to ArchMobile. Termux supplies the Linux host runtime; Android is not replaced.");
+                    "Install the official Termux app, open it once, then return to ArchMobile. Termux provides the host command environment; Android remains the host system.");
             return;
         }
         if (!supportsResultCallbacks()) {
@@ -251,63 +363,113 @@ public final class MainActivity extends Activity {
         }
         token = UUID.randomUUID().toString().replace("-", "");
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(TOKEN_KEY, token).commit();
-        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) {
-            setStatus("Checking installed Arch Linux…",
-                    "The bundled base system is already imported. Checking the Termux runtime.");
-            dispatchScript("79-prepare-archmobile.sh", "prepare", true);
-        } else {
-            prepareBundledRootfs();
+        boolean imported = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(ROOTFS_IMPORTED_KEY, false);
+        if (!imported && !stagedRootfsExists()) {
+            setLoading(false);
+            setBadge("NOT INSTALLED", 0xFF25344A, 0xFF64D2FF);
+            setStatus("Download Arch Linux first",
+                    "The Android app is ready. Download the Arch Linux ARM64 filesystem below; it is kept outside the APK.");
+            downloadRootfsButton.setVisibility(View.VISIBLE);
+            return;
         }
+        setStatus("Preparing Arch Linux…",
+                "Verifying the downloaded system image and checking the existing container.");
+        dispatchScript("79-prepare-archmobile.sh", "prepare", true);
     }
 
-    private void prepareBundledRootfs() {
+    private boolean stagedRootfsExists() {
+        return downloadExists(ROOTFS_ARCHIVE)
+                && downloadExists(ROOTFS_SIGNATURE)
+                && downloadExists(ROOTFS_SIDECAR);
+    }
+
+    private void downloadArchLinux() {
+        if (rootfsDownloadRunning) return;
+        if (Build.VERSION.SDK_INT < 29
+                && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    ROOTFS_STORAGE_PERMISSION_REQUEST);
+            return;
+        }
+        rootfsDownloadRunning = true;
+        downloadRootfsButton.setEnabled(false);
         setLoading(true);
-        setStatus("Preparing bundled Arch Linux…",
-                "Checking the included ARM64 filesystem and staging it for Termux.");
+        setBadge("DOWNLOADING", 0xFF25344A, 0xFF64D2FF);
+        setStatus("Downloading Arch Linux ARM64…",
+                "Fetching the official ARM64 base system and its detached signature.");
         new Thread(() -> {
             try {
-                String manifest = new String(readRootfsAsset("manifest.sha256"),
-                        java.nio.charset.StandardCharsets.UTF_8).trim();
-                Matcher matcher = Pattern.compile("^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
-                        .matcher(manifest);
-                if (!matcher.matches() || !ROOTFS_ASSET.equals(matcher.group(2))) {
-                    throw new IOException("The bundled Arch Linux rootfs manifest is invalid.");
-                }
-                String expectedSha256 = matcher.group(1);
-                android.content.SharedPreferences preferences =
-                        getSharedPreferences(PREFS, MODE_PRIVATE);
-                boolean staged = expectedSha256.equals(
-                        preferences.getString(ROOTFS_EXPORT_KEY, ""))
-                        && downloadExists(ROOTFS_ARCHIVE)
-                        && downloadExists(ROOTFS_SIDECAR)
-                        && isStagedArchiveValid(expectedSha256);
-                if (!staged) {
-                    deleteDownload(ROOTFS_ARCHIVE);
-                    deleteDownload(ROOTFS_SIDECAR);
-                    try (InputStream input = getAssets().open("rootfs/" + ROOTFS_ASSET)) {
-                        String actualSha256 = writeDownload(ROOTFS_ARCHIVE,
-                                "application/gzip", input, expectedSha256);
-                        if (!expectedSha256.equals(actualSha256)) {
-                            deleteDownload(ROOTFS_ARCHIVE);
-                            throw new IOException("The bundled Arch Linux archive failed its SHA-256 check.");
-                        }
-                    }
-                    String sidecar = expectedSha256 + "  " + ROOTFS_ARCHIVE + "\n";
-                    writeDownload(ROOTFS_SIDECAR, "text/plain",
-                            new ByteArrayInputStream(sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                            null);
-                    preferences.edit().putString(ROOTFS_EXPORT_KEY, expectedSha256).commit();
+                deleteDownload(ROOTFS_ARCHIVE);
+                deleteDownload(ROOTFS_SIGNATURE);
+                deleteDownload(ROOTFS_SIDECAR);
+                String sha256 = downloadHttpsFile(ROOTFS_URL, ROOTFS_ARCHIVE, "application/gzip");
+                downloadHttpsFile(ROOTFS_SIGNATURE_URL, ROOTFS_SIGNATURE, "application/pgp-signature");
+                String sidecar = sha256 + "  " + ROOTFS_ARCHIVE + "\n";
+                writeDownload(ROOTFS_SIDECAR, "text/plain",
+                        new ByteArrayInputStream(sidecar.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                        null);
+                if (!isStagedArchiveValid(sha256)) {
+                    throw new IOException("The downloaded Arch Linux archive failed its local integrity check.");
                 }
                 runOnUiThread(() -> {
-                    setStatus("Importing bundled Arch Linux…",
-                            "The official ARM64 root filesystem is staged. Termux will import it locally.");
-                    dispatchScript("79-prepare-archmobile.sh", "prepare", true);
+                    rootfsDownloadRunning = false;
+                    downloadRootfsButton.setEnabled(true);
+                    downloadRootfsButton.setText("Install downloaded Arch Linux");
+                    downloadRootfsButton.setOnClickListener(v -> beginLaunch());
+                    setLoading(false);
+                    setBadge("DOWNLOADED", 0xFF183B2B, 0xFF30D158);
+                    setStatus("Arch Linux ARM64 downloaded",
+                            "The image is staged in Downloads/ArchMobile. Install it to create your Arch userspace.");
+                    downloadRootfsButton.setVisibility(View.VISIBLE);
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> showFailure("Could not stage bundled Arch Linux",
-                        message(error) + "\n\nOpen Termux, run termux-setup-storage, grant shared storage access, and retry."));
+                deleteDownload(ROOTFS_ARCHIVE);
+                deleteDownload(ROOTFS_SIGNATURE);
+                deleteDownload(ROOTFS_SIDECAR);
+                runOnUiThread(() -> {
+                    rootfsDownloadRunning = false;
+                    downloadRootfsButton.setEnabled(true);
+                    downloadRootfsButton.setText("↓  Download Arch Linux ARM64");
+                    downloadRootfsButton.setOnClickListener(v -> downloadArchLinux());
+                    setLoading(false);
+                    setBadge("DOWNLOAD FAILED", 0xFF432321, 0xFFFF9F0A);
+                    setStatus("Could not download Arch Linux",
+                            message(error) + "\n\nCheck your connection and storage space, then retry.");
+                    downloadRootfsButton.setVisibility(View.VISIBLE);
+                });
             }
-        }, "ArchMobile-rootfs-export").start();
+        }, "ArchMobile-rootfs-download").start();
+    }
+
+    private String downloadHttpsFile(String address, String displayName, String mimeType)
+            throws Exception {
+        java.net.URL url = new java.net.URL(address);
+        if (!"https".equalsIgnoreCase(url.getProtocol())) {
+            throw new IOException("Arch Linux downloads must use HTTPS.");
+        }
+        java.net.HttpURLConnection connection =
+                (java.net.HttpURLConnection) url.openConnection();
+        connection.setInstanceFollowRedirects(true);
+        connection.setConnectTimeout(20000);
+        connection.setReadTimeout(90000);
+        connection.setRequestProperty("User-Agent", "ArchMobile/2.0");
+        connection.setRequestProperty("Accept-Encoding", "identity");
+        try {
+            int response = connection.getResponseCode();
+            if (response < 200 || response >= 300) {
+                throw new IOException("Download server returned HTTP " + response + ".");
+            }
+            if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) {
+                throw new IOException("The download server attempted to downgrade the connection from HTTPS.");
+            }
+            try (InputStream input = connection.getInputStream()) {
+                return writeDownload(displayName, mimeType, input, null);
+            }
+        } finally {
+            connection.disconnect();
+        }
     }
 
     private boolean isStagedArchiveValid(String expectedSha256) throws Exception {
@@ -981,16 +1143,6 @@ public final class MainActivity extends Activity {
         dispatchScript(asset, task, false, false, null);
     }
 
-    private byte[] readRootfsAsset(String name) throws IOException {
-        try (InputStream input = getAssets().open("rootfs/" + name);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return output.toByteArray();
-        }
-    }
-
     private byte[] readAsset(String name) throws IOException {
         try (InputStream input = getAssets().open("scripts/" + name);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -1026,6 +1178,8 @@ public final class MainActivity extends Activity {
 
     private void setLoading(boolean loading) {
         spinner.setVisibility(loading ? View.VISIBLE : View.GONE);
+        if (loading && spinner.getComposition() != null) spinner.playAnimation();
+        if (!loading) spinner.cancelAnimation();
         if (loading) headline.setTextColor(Color.rgb(128, 203, 196));
         retry.setVisibility(View.GONE);
     }
@@ -1033,7 +1187,19 @@ public final class MainActivity extends Activity {
     private void setStatus(String title, String description) {
         headline.setText(title);
         detail.setText(description);
+        if (stateBadge != null && title.toLowerCase(java.util.Locale.ROOT).contains("running")) {
+            setBadge("RUNNING", 0xFF183B2B, 0xFF30D158);
+        } else if (stateBadge != null && title.toLowerCase(java.util.Locale.ROOT).contains("stopped")) {
+            setBadge("STOPPED", 0xFF25344A, 0xFF64D2FF);
+        }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("last_message", title).apply();
+    }
+
+    private void setBadge(String label, int background, int foreground) {
+        if (stateBadge == null) return;
+        stateBadge.setText(label);
+        stateBadge.setTextColor(foreground);
+        stateBadge.setBackground(roundDrawable(background, background, dp(18)));
     }
 
     private void hideActions() {
@@ -1054,12 +1220,16 @@ public final class MainActivity extends Activity {
         diagnostics.setVisibility(View.VISIBLE);
         runtimeCenter.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.GONE);
+        if (downloadRootfsButton != null && !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(ROOTFS_IMPORTED_KEY, false)) downloadRootfsButton.setVisibility(View.VISIBLE);
+        setBadge("NEEDS ATTENTION", 0xFF432321, 0xFFFF9F0A);
     }
 
     private void showRunning() {
         setLoading(false);
         headline.setTextColor(Color.rgb(128, 203, 196));
         setStatus("Arch Linux is running", "Your Linux session is open in Termux. Switch to Termux to use your terminal or desktop.");
+        setBadge("RUNNING", 0xFF183B2B, 0xFF30D158);
+        downloadRootfsButton.setVisibility(View.GONE);
         openTermux.setVisibility(View.VISIBLE);
         stopSession.setVisibility(View.VISIBLE);
         diagnostics.setVisibility(View.VISIBLE);
@@ -1155,7 +1325,7 @@ public final class MainActivity extends Activity {
             } else {
                 String preparationOutput = nonEmpty(stderr, stdout,
                         "The runtime exited with code " + exitCode + ". Run diagnostics.");
-                if (preparationOutput.contains("bundled Arch Linux image is missing")) {
+                if (preparationOutput.contains("downloaded Arch Linux image is missing")) {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putBoolean(ROOTFS_IMPORTED_KEY, false).apply();
                 }
