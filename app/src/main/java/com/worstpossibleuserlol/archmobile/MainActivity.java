@@ -44,7 +44,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Launches the Linux runtime from a loading screen and hands off to Termux. */
+/** Arch Linux dashboard and Termux/PRoot runtime controller. */
 public final class MainActivity extends Activity {
     static final String APP = "com.worstpossibleuserlol.archmobile";
     static final String STATUS_ACTION = APP + ".RUNTIME_STATUS";
@@ -94,8 +94,8 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         current = new WeakReference<>(this);
-        getWindow().setStatusBarColor(Color.rgb(16, 24, 32));
-        getWindow().setNavigationBarColor(Color.rgb(16, 24, 32));
+        getWindow().setStatusBarColor(Color.rgb(0, 0, 0));
+        getWindow().setNavigationBarColor(Color.rgb(0, 0, 0));
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         makeDashboardScreen();
         refreshDashboardState();
@@ -249,9 +249,17 @@ public final class MainActivity extends Activity {
             setBadge("INSTALLED", 0xFF183B2B, 0xFF30D158);
             setStatus("Arch Linux ARM64 installed", "Your Arch userspace is managed through Termux and PRoot-Distro.");
             downloadRootfsButton.setVisibility(View.GONE);
+        } else if (stagedRootfsExists()) {
+            setBadge("DOWNLOADED", 0xFF183B2B, 0xFF30D158);
+            setStatus("Arch Linux ARM64 downloaded", "Your system image is ready. Install it to create the Arch userspace.");
+            downloadRootfsButton.setText("Install downloaded Arch Linux");
+            downloadRootfsButton.setOnClickListener(v -> beginLaunch());
+            downloadRootfsButton.setVisibility(View.VISIBLE);
         } else {
             setBadge("NOT INSTALLED", 0xFF25344A, 0xFF64D2FF);
             setStatus("Arch Linux ARM64", "Download the official system image here, then install it into your userspace.");
+            downloadRootfsButton.setText("↓  Download Arch Linux ARM64");
+            downloadRootfsButton.setOnClickListener(v -> downloadArchLinux());
             downloadRootfsButton.setVisibility(View.VISIBLE);
         }
     }
@@ -586,7 +594,7 @@ public final class MainActivity extends Activity {
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, ROOTFS_RELATIVE_PATH);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        if (uri == null) throw new IOException("Android could not create the bundled rootfs file in Downloads.");
+        if (uri == null) throw new IOException("Android could not create the Arch Linux download in Downloads.");
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         long copied = 0;
         try (InputStream source = input;
@@ -614,7 +622,7 @@ public final class MainActivity extends Activity {
         ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
         if (getContentResolver().update(uri, ready, null, null) != 1) {
             getContentResolver().delete(uri, null, null);
-            throw new IOException("Android could not finish publishing the bundled rootfs file.");
+            throw new IOException("Android could not finish publishing the Arch Linux download.");
         }
         return actual;
     }
@@ -622,8 +630,8 @@ public final class MainActivity extends Activity {
     private void updateRootfsProgress(long copiedBytes) {
         if (copiedBytes == 0 || copiedBytes % (64L * 1024 * 1024) >= 1024 * 1024) return;
         final long megabytes = copiedBytes / (1024 * 1024);
-        runOnUiThread(() -> setStatus("Staging bundled Arch Linux…",
-                "Copied " + megabytes + " MiB to Downloads/ArchMobile."));
+        runOnUiThread(() -> setStatus("Downloading Arch Linux ARM64…",
+                "Downloaded " + megabytes + " MiB to Downloads/ArchMobile."));
     }
 
     private static String toHex(byte[] value) {
