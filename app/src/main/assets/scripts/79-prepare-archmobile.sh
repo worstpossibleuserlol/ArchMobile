@@ -4,6 +4,8 @@ readonly CONTAINER_NAME="archmobile"
 readonly ROOTFS_DIR="$HOME/storage/shared/Download/ArchMobile"
 readonly ROOTFS_ARCHIVE="$ROOTFS_DIR/ArchLinuxARM-aarch64-latest.tar.gz"
 readonly ROOTFS_CHECKSUM="$ROOTFS_ARCHIVE.sha256"
+readonly ROOTFS_SIGNATURE="$ROOTFS_ARCHIVE.sig"
+readonly ARCH_SIGNING_KEY="68B3537F39A313B3E574D06777193F152BDBE6A6"
 readonly STATE_DIR="$PREFIX/var/lib/archmobile"
 readonly LOG_DIR="$PREFIX/var/log/archmobile"
 readonly LOG_FILE="$LOG_DIR/launch.log"
@@ -41,7 +43,7 @@ if [[ "$(uname -m)" != "aarch64" ]]; then fail "ArchMobile requires an ARM64 And
 if [[ -z "$PREFIX" ]] || ! command -v pkg >/dev/null 2>&1; then fail "This script must run from the Termux environment."; fi
 missing_packages=""
 missing_count=0
-for pair in "proot-distro:proot-distro" "gzip:gzip" "grep:grep" "flock:util-linux" "sha256sum:coreutils"; do
+for pair in "proot-distro:proot-distro" "gzip:gzip" "grep:grep" "flock:util-linux" "sha256sum:coreutils" "gpg:gnupg"; do
   IFS=: read -r command_name package_name <<< "$pair"
   if ! command -v "$command_name" >/dev/null 2>&1; then
     missing_packages="$missing_packages $package_name"
@@ -56,7 +58,7 @@ if (( missing_count > 0 )); then
 fi
 exec 8>"$STATE_DIR/prepare.lock"
 if ! flock -n 8; then notify busy "Another ArchMobile preparation is already running."; exit 23; fi
-for command_name in proot-distro gzip grep flock awk df sha256sum; do
+for command_name in proot-distro gzip grep flock awk df sha256sum gpg; do
   command -v "$command_name" >/dev/null 2>&1 || fail "Required Termux command is missing: $command_name."
 done
 if ! proot-distro ps >/dev/null 2>&1; then fail "PRoot-Distro session tracking is unavailable. Update it in Termux and retry."; fi
@@ -72,14 +74,27 @@ if proot-distro list --quiet | grep -Fxq "$CONTAINER_NAME"; then container_prese
 if [[ "$container_present" -eq 0 ]]; then
   notify checking-storage "Checking the bundled Arch Linux ARM64 archive."
   if [[ ! -d "$HOME/storage/shared" ]]; then fail "Termux shared storage is not configured. Open Termux, run termux-setup-storage, grant access, then retry ArchMobile."; fi
-  if [[ ! -r "$ROOTFS_ARCHIVE" || ! -r "$ROOTFS_CHECKSUM" ]]; then
-    fail "The bundled Arch Linux image is missing from Downloads/ArchMobile. Reopen ArchMobile and retry the bundled image export."
+  if [[ ! -r "$ROOTFS_ARCHIVE" || ! -r "$ROOTFS_CHECKSUM" || ! -r "$ROOTFS_SIGNATURE" ]]; then
+    fail "The downloaded Arch Linux image is missing from Downloads/ArchMobile. Open ArchMobile and download Arch Linux ARM64 first."
   fi
-  notify verifying "Verifying the bundled Arch Linux ARM64 archive."
+  notify verifying "Verifying the downloaded Arch Linux ARM64 archive."
   if ! (cd "$ROOTFS_DIR" && sha256sum -c "$(basename "$ROOTFS_CHECKSUM")") 2>&1 | tee -a "$LOG_FILE"; then
-    fail "The bundled Arch Linux archive failed SHA-256 verification. Reinstall the ArchMobile APK and retry."
+    fail "The downloaded Arch Linux archive failed SHA-256 verification. Delete the partial download and download it again."
   fi
-  if ! gzip -t "$ROOTFS_ARCHIVE"; then fail "The bundled Arch Linux archive is not a valid gzip file."; fi
+  if ! gzip -t "$ROOTFS_ARCHIVE"; then fail "The downloaded Arch Linux archive is not a valid gzip file."; fi
+  export GNUPGHOME="$STATE_DIR/gnupg"
+  install -d -m 700 "$GNUPGHOME"
+  notify verifying-signature "Verifying the official Arch Linux ARM64 signature."
+  if ! gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "$ARCH_SIGNING_KEY" 2>&1 | tee -a "$LOG_FILE"; then
+    fail "Could not retrieve the Arch Linux ARM signing key. Check the network and retry."
+  fi
+  actual_fingerprint="$(gpg --batch --with-colons --fingerprint "$ARCH_SIGNING_KEY" | awk -F: '$1 == "fpr" { print $10; exit }')"
+  if [[ "$actual_fingerprint" != "$ARCH_SIGNING_KEY" ]]; then
+    fail "The Arch Linux ARM signing-key fingerprint did not match the pinned official key."
+  fi
+  if ! gpg --batch --verify "$ROOTFS_SIGNATURE" "$ROOTFS_ARCHIVE" 2>&1 | tee -a "$LOG_FILE"; then
+    fail "The Arch Linux ARM64 signature is invalid. Delete the download and download it again."
+  fi
   free_kb="$(df -Pk "$PREFIX" | awk 'NR == 2 { print $4 }')"
   if [[ ! "$free_kb" =~ ^[0-9]+$ ]] || (( free_kb < 6000000 )); then
     fail "At least 6 GB of free internal storage is required to import and initialize Arch Linux safely."
@@ -111,6 +126,6 @@ test -x /usr/bin/pacman
 pacman --version >/dev/null
 test -f /var/lib/archmobile/.initialized
 ' 2>&1 | tee -a "$LOG_FILE"
-rm -f "$ROOTFS_ARCHIVE" "$ROOTFS_CHECKSUM" 2>/dev/null || true
+rm -f "$ROOTFS_ARCHIVE" "$ROOTFS_CHECKSUM" "$ROOTFS_SIGNATURE" 2>/dev/null || true
 log_event "Bundled Arch Linux ARM64 filesystem imported and initialized successfully."
 notify ready "Arch Linux is installed. Launching your Linux environment."
