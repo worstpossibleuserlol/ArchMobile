@@ -72,7 +72,7 @@ fi
 container_present=0
 if proot-distro list --quiet | grep -Fxq "$CONTAINER_NAME"; then container_present=1; fi
 if [[ "$container_present" -eq 0 ]]; then
-  notify checking-storage "Checking the bundled Arch Linux ARM64 archive."
+  notify checking-storage "Checking the downloaded Arch Linux ARM64 archive."
   if [[ ! -d "$HOME/storage/shared" ]]; then fail "Termux shared storage is not configured. Open Termux, run termux-setup-storage, grant access, then retry ArchMobile."; fi
   if [[ ! -r "$ROOTFS_ARCHIVE" || ! -r "$ROOTFS_CHECKSUM" || ! -r "$ROOTFS_SIGNATURE" ]]; then
     fail "The downloaded Arch Linux image is missing from Downloads/ArchMobile. Open ArchMobile and download Arch Linux ARM64 first."
