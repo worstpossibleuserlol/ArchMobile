@@ -65,7 +65,7 @@ public final class MainActivity extends Activity {
     private static final String ROOTFS_URL = "https://mirror.ufscar.br/archlinuxarm/os/" + ROOTFS_ARCHIVE;
     private static final String ROOTFS_SIGNATURE_URL = ROOTFS_URL + ".sig";
     private static final String ROOTFS_SIGNING_KEY = "68B3537F39A313B3E574D06777193F152BDBE6A6";
-    private static final String ROOTFS_IMPORTED_KEY = "arch_rootfs_imported";
+    private static final String ROOTFS_IMPORTED_KEY = "bundled_rootfs_imported";
 
     private static final String PATH = "com.termux.RUN_COMMAND_PATH";
     private static final String ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS";
