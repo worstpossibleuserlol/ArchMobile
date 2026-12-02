@@ -10,8 +10,8 @@ android {
         applicationId 'com.worstpossibleuserlol.archmobile'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName 'ArchMobile'
+        versionCode 2
+        versionName '2.0.0'
     }
 
     compileOptions {
@@ -19,10 +19,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    // The bundled root filesystem is already gzip-compressed; do not recompress it in the APK.
-    androidResources {
-        noCompress += ["rootfs"]
-    }
 
 }
 
