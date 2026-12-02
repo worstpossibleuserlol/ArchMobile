@@ -30,7 +30,7 @@ case "$*" in
     ;;
   *--verify*)
     [[ "\${MOCK_BAD_SIGNATURE:-0}" != 1 ]] || exit 1
-    [[ -s "$2" && -s "$3" ]] || exit 2
+    [[ -s "$3" && -s "$4" ]] || exit 2
     exit 0
     ;;
   *) echo "unexpected gpg arguments: $*" >&2; exit 91 ;;
